@@ -16,7 +16,7 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | `cpu.timer_sw_agent` (mtime/mtimecmp) | 0x0003_0040 | 0x0003_007F | 64 B | 1 | hecho |
 | PIO KEY / SW / LEDR | 0x0003_0080 | 0x0003_00BF | 3 × 16 B | 2 | reservado |
 | IP de audio, A/V config, ADC | 0x0003_0100 | 0x0003_01FF | — | 3–4 | reservado |
-| `audio_dsp` | 0x0003_0200 | 0x0003_02FF | 256 B | 2 | reservado |
+| `audio_dsp_0` (FIR, ganancia, MM:SS, 7 seg.) | 0x0003_0200 | 0x0003_02FF | 256 B | 2a | hecho |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
 
 `instruction_manager` solo ve `nios_ram.s1` (en 0x0).

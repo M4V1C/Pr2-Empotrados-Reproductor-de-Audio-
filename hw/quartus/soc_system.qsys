@@ -9,6 +9,14 @@
    categories="" />
  <parameter name="bonusData"><![CDATA[bonusData 
 {
+   element audio_dsp_0
+   {
+      datum _sortIndex
+      {
+         value = "4";
+         type = "int";
+      }
+   }
    element clk_50
    {
       datum _sortIndex
@@ -62,8 +70,14 @@
  <parameter name="timeStamp" value="0" />
  <parameter name="useTestBenchNamingPattern" value="false" />
  <instanceScript></instanceScript>
+ <interface
+   name="audio_dsp_hex"
+   internal="audio_dsp_0.hex"
+   type="conduit"
+   dir="end" />
  <interface name="clk" internal="clk_50.clk_in" type="clock" dir="end" />
  <interface name="reset" internal="clk_50.clk_in_reset" type="reset" dir="end" />
+ <module name="audio_dsp_0" kind="audio_dsp" version="1.0" enabled="1" />
  <module name="clk_50" kind="clock_source" version="25.1" enabled="1">
   <parameter name="clockFrequency" value="50000000" />
   <parameter name="clockFrequencyKnown" value="true" />
@@ -77,7 +91,7 @@
   <parameter name="AUTO_DEVICE_SPEEDGRADE" value="6" />
   <parameter name="AUTO_PLATFORM_IRQ_RX_INTERRUPTS_USED" value="1" />
   <parameter name="clockFrequency" value="50000000" />
-  <parameter name="dataSlaveMapParam"><![CDATA[<address-map><slave name='nios_ram.s1' start='0x0' end='0x20000' type='altera_avalon_onchip_memory2.s1' /><slave name='jtag_uart.avalon_jtag_slave' start='0x30000' end='0x30008' type='altera_avalon_jtag_uart.avalon_jtag_slave' /><slave name='cpu.timer_sw_agent' start='0x30040' end='0x30080' type='intel_niosv_m.timer_sw_agent' /><slave name='cpu.dm_agent' start='0x40000' end='0x50000' type='intel_niosv_m.dm_agent' /></address-map>]]></parameter>
+  <parameter name="dataSlaveMapParam"><![CDATA[<address-map><slave name='nios_ram.s1' start='0x0' end='0x20000' type='altera_avalon_onchip_memory2.s1' /><slave name='jtag_uart.avalon_jtag_slave' start='0x30000' end='0x30008' type='altera_avalon_jtag_uart.avalon_jtag_slave' /><slave name='cpu.timer_sw_agent' start='0x30040' end='0x30080' type='intel_niosv_m.timer_sw_agent' /><slave name='audio_dsp_0.avalon_slave' start='0x30200' end='0x30300' type='audio_dsp.avalon_slave' /><slave name='cpu.dm_agent' start='0x40000' end='0x50000' type='intel_niosv_m.dm_agent' /></address-map>]]></parameter>
   <parameter name="deviceFamily" value="Cyclone V" />
   <parameter name="enableAvalonInterface" value="false" />
   <parameter name="enableDebug" value="true" />
@@ -158,6 +172,15 @@
    kind="avalon"
    version="25.1"
    start="cpu.data_manager"
+   end="audio_dsp_0.avalon_slave">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x00030200" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="cpu.data_manager"
    end="cpu.dm_agent">
   <parameter name="arbitrationPriority" value="1" />
   <parameter name="baseAddress" value="0x00040000" />
@@ -194,6 +217,11 @@
  <connection kind="clock" version="25.1" start="clk_50.clk" end="jtag_uart.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="nios_ram.clk1" />
  <connection
+   kind="clock"
+   version="25.1"
+   start="clk_50.clk"
+   end="audio_dsp_0.clock" />
+ <connection
    kind="interrupt"
    version="25.1"
    start="cpu.platform_irq_rx"
@@ -206,6 +234,11 @@
    version="25.1"
    start="clk_50.clk_reset"
    end="jtag_uart.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="audio_dsp_0.reset" />
  <connection
    kind="reset"
    version="25.1"

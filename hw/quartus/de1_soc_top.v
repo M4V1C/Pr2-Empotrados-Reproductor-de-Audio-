@@ -4,12 +4,21 @@
 // sistema generado por Platform Designer (soc_system). Los nombres de
 // los puertos coinciden con los del .qsf (CLOCK_50, KEY, LEDR, ...).
 //
-// Fase 1: solo reloj, reset y dos LED de diagnostico generados en HW.
+// Fase 1: reloj, reset y dos LED de diagnostico generados en HW.
+// Fase 2a: displays HEX0..HEX5 desde audio_dsp.
 // =====================================================================
 module de1_soc_top (
     input  wire        CLOCK_50,
     input  wire [3:0]  KEY,        // activos en bajo; en fase 2 van a un PIO
-    output wire [9:0]  LEDR
+    output wire [9:0]  LEDR,
+    // Displays de 7 segmentos, activos en bajo; bit 0 = segmento a ... bit 6 = g
+    // HEX1..HEX0 = segundos, HEX3..HEX2 = minutos, HEX5..HEX4 = cancion
+    output wire [6:0]  HEX0,
+    output wire [6:0]  HEX1,
+    output wire [6:0]  HEX2,
+    output wire [6:0]  HEX3,
+    output wire [6:0]  HEX4,
+    output wire [6:0]  HEX5
 );
 
     // -----------------------------------------------------------------
@@ -43,8 +52,15 @@ module de1_soc_top (
     // Sistema de Platform Designer
     // -----------------------------------------------------------------
     soc_system u_soc (
-        .clk_clk       (CLOCK_50),
-        .reset_reset_n (por_done)
+        .clk_clk            (CLOCK_50),
+        .reset_reset_n      (por_done),
+        // Fase 2a: conduit de audio_dsp (time_7seg) a los displays
+        .audio_dsp_hex_hex0 (HEX0),
+        .audio_dsp_hex_hex1 (HEX1),
+        .audio_dsp_hex_hex2 (HEX2),
+        .audio_dsp_hex_hex3 (HEX3),
+        .audio_dsp_hex_hex4 (HEX4),
+        .audio_dsp_hex_hex5 (HEX5)
     );
 
 endmodule

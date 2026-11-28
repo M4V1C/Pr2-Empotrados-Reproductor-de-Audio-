@@ -21,7 +21,7 @@
 
 \title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
 \author{P2 — Integración del SoC}
-\date{Última actualización: 28 de noviembre de 2026}
+\date{Última actualización: 28 de noviembre de 2026 (fase 2a)}
 
 \begin{document}
 \maketitle
@@ -43,6 +43,8 @@ Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
 \midrule
 1 — Nios V/m + RAM 128 KiB + JTAG UART & \texttt{0eae00a}
   & \num{2279} (7\,\%) & \num{3113} & \num{1051648} (26\,\%) & 132 (33\,\%) & 0 & 15 \\
+2a — + \texttt{audio\_dsp} (FIR, ganancia, MM:SS, HEX0--5) & por hacer
+  & \num{3294} (10\,\%) & \num{5228} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 57 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
@@ -59,6 +61,8 @@ Fase & Reloj & Setup slack & Hold slack & Fmax & Modelo peor caso \\
 \midrule
 1 & \texttt{CLOCK\_50}            & \SI{8.528}{\nano\second}  & \SI{0.279}{\nano\second} & \SI{87.17}{\mega\hertz} & Slow 1100mV 85C \\
 1 & \texttt{altera\_reserved\_tck} & \SI{11.460}{\nano\second} & \SI{0.374}{\nano\second} & \SI{96.03}{\mega\hertz} & Slow 1100mV 85C \\
+2a & \texttt{CLOCK\_50}            & \SI{8.529}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{87.18}{\mega\hertz} & Slow 1100mV 85C \\
+2a & \texttt{altera\_reserved\_tck} & \SI{10.403}{\nano\second} & \SI{0.197}{\nano\second} & \SI{79.83}{\mega\hertz} & Slow 1100mV 85C \\
 \bottomrule
 \end{tabular}
 \caption{Slack positivo $\Rightarrow$ el diseño cumple. Fmax es la frecuencia
@@ -85,11 +89,31 @@ Total (coincide con el Flow Summary) & & \num{1051648} \\
 del Nios van en MLAB (ALMs usados como memoria) y no cuentan aquí.}
 \end{table}
 
-\section{Referencia: módulo propio \texttt{audio\_dsp} aislado}
-Medido por P1 (commit \texttt{f5784ff}, \texttt{docs/verifica/recursos\_audio\_dsp.txt}),
-con los puertos como pines virtuales: \num{937} ALMs, \num{1796} registros,
-512 bits de memoria (1 M10K) y 3 DSP. Se repetirá dentro del sistema completo
-en la fase 2 para T8.1.
+\section{Módulo propio \texttt{audio\_dsp}: aislado y dentro del sistema}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+Medición & ALMs & Registros & Bits de memoria & M10K & DSP \\
+\midrule
+Aislado (P1, commit \texttt{d183cd8}, puertos como pines virtuales) & \num{1032} & \num{1870} & 512 & 1 & 3 \\
+Dentro del sistema, fase 2a (\emph{Fitter Resource Utilization by Entity}) & 850.6 & \num{1980} & 512 & 1 & 3 \\
+\quad \texttt{fir\_pbajo} & 649.7 & \num{1738} & 512 & 1 & 1 \\
+\quad \texttt{ganancia} & 0 & 0 & 0 & 0 & 2 \\
+\quad \texttt{time\_7seg} & 83.8 & 89 & 0 & 0 & 0 \\
+\quad lógica propia de \texttt{audio\_dsp} (registros, bus) & 117.0 & 153 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{El FIR es el 76\,\% de los ALMs del módulo. \texttt{ganancia} no usa ALMs:
+sus dos multiplicaciones (L y R) caben en bloques DSP. Aislado ocupa más ALMs
+porque los 116 pines virtuales y su lógica de E/S no existen dentro del sistema.}
+\end{table}
+
+Costo incremental de la fase 2a frente a la fase 1: $+\num{1015}$ ALMs,
+$+\num{2115}$ registros, $+3$ DSP, $+42$ pines (displays); el resto del
+aumento de ALMs (unos 165) es interconnect para el nuevo agente.
 
 \section{Observaciones}
 \begin{itemize}

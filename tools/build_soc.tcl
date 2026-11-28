@@ -8,6 +8,7 @@
 #     cd hw/quartus && qsys-script --script=../../tools/build_soc.tcl
 #
 # Fase 1: Nios V/m + RAM on-chip + JTAG UART.
+# Fase 2a: audio_dsp (modulo propio de P1: FIR, ganancia, MM:SS y 7 segmentos).
 # Las fases siguientes agregan bloques al final, SIN mover las bases ya
 # asignadas (ver docs/hardware.md), para que system.h no cambie.
 # =====================================================================
@@ -86,5 +87,21 @@ add_interface clk   clock sink
 set_interface_property clk   EXPORT_OF clk_50.clk_in
 add_interface reset reset sink
 set_interface_property reset EXPORT_OF clk_50.clk_in_reset
+
+# ---------------------------------------------------------------------
+# Fase 2a: audio_dsp (hw/ip/audio_dsp, componente propio del grupo)
+# Requiere hw/ip en el IP Search Path (build-hw lo pasa con --search-path).
+# Esclavo Avalon de 256 B (64 palabras) -> base alineada a 256 B.
+# Su reset es activo en alto: Platform Designer adapta la polaridad solo.
+# ---------------------------------------------------------------------
+add_instance audio_dsp_0 audio_dsp
+add_connection clk_50.clk       audio_dsp_0.clock
+add_connection clk_50.clk_reset audio_dsp_0.reset
+add_connection cpu.data_manager audio_dsp_0.avalon_slave
+set_connection_parameter_value cpu.data_manager/audio_dsp_0.avalon_slave baseAddress 0x00030200
+
+# Conduit de los displays -> puertos audio_dsp_hex_hex0..hex5 de soc_system
+add_interface audio_dsp_hex conduit end
+set_interface_property audio_dsp_hex EXPORT_OF audio_dsp_0.hex
 
 save_system soc_system.qsys
