@@ -21,7 +21,7 @@
 
 \title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
 \author{P2 — Integración del SoC}
-\date{Última actualización: 28 de noviembre de 2026 (fase 2a)}
+\date{Última actualización: 28 de noviembre de 2026 (fase 2b)}
 
 \begin{document}
 \maketitle
@@ -43,8 +43,10 @@ Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
 \midrule
 1 — Nios V/m + RAM 128 KiB + JTAG UART & \texttt{0eae00a}
   & \num{2279} (7\,\%) & \num{3113} & \num{1051648} (26\,\%) & 132 (33\,\%) & 0 & 15 \\
-2a — + \texttt{audio\_dsp} (FIR, ganancia, MM:SS, HEX0--5) & por hacer
+2a — + \texttt{audio\_dsp} (FIR, ganancia, MM:SS, HEX0--5) & \texttt{d9de6b0}
   & \num{3294} (10\,\%) & \num{5228} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 57 \\
+2b — + PIO KEY (IRQ), SW, LEDR & por hacer
+  & \num{3437} (11\,\%) & \num{5376} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 67 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
@@ -63,6 +65,8 @@ Fase & Reloj & Setup slack & Hold slack & Fmax & Modelo peor caso \\
 1 & \texttt{altera\_reserved\_tck} & \SI{11.460}{\nano\second} & \SI{0.374}{\nano\second} & \SI{96.03}{\mega\hertz} & Slow 1100mV 85C \\
 2a & \texttt{CLOCK\_50}            & \SI{8.529}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{87.18}{\mega\hertz} & Slow 1100mV 85C \\
 2a & \texttt{altera\_reserved\_tck} & \SI{10.403}{\nano\second} & \SI{0.197}{\nano\second} & \SI{79.83}{\mega\hertz} & Slow 1100mV 85C \\
+2b & \texttt{CLOCK\_50}            & \SI{7.823}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{82.12}{\mega\hertz} & Slow 1100mV 85C \\
+2b & \texttt{altera\_reserved\_tck} & \SI{11.340}{\nano\second} & \SI{0.324}{\nano\second} & \SI{93.87}{\mega\hertz} & Slow 1100mV 85C \\
 \bottomrule
 \end{tabular}
 \caption{Slack positivo $\Rightarrow$ el diseño cumple. Fmax es la frecuencia
@@ -114,6 +118,25 @@ porque los 116 pines virtuales y su lógica de E/S no existen dentro del sistema
 Costo incremental de la fase 2a frente a la fase 1: $+\num{1015}$ ALMs,
 $+\num{2115}$ registros, $+3$ DSP, $+42$ pines (displays); el resto del
 aumento de ALMs (unos 165) es interconnect para el nuevo agente.
+
+\section{Costo de los PIO (fase 2b)}
+\texttt{pio\_key}: 9.6 ALMs y 21 registros (sincronizador de 2 etapas, captura de
+flanco y máscara de IRQ por bit); \texttt{pio\_sw}: 5.0 ALMs y 10 registros;
+\texttt{pio\_ledr}: 4.8 ALMs y 8 registros. El aumento total de la fase (+143 ALMs)
+es sobre todo interconnect (+72 ALMs) por los tres agentes nuevos.
+
+\section{Mediciones en la tarjeta}
+\begin{itemize}
+  \item Latencia de botones, desde la ISR hasta la atención en el lazo principal:
+        3--7\,\textmu s en 45 presiones (requisito: $<$\SI{200}{\milli\second}).
+        Cero rebotes y cero IRQ sin flanco.
+  \item \texttt{audio\_dsp}: escribir \texttt{SAMPLE\_IN} y leer \texttt{SAMPLE\_OUT}
+        con el FIR activo tomó 112 ciclos (\SI{2.24}{\micro\second}); el FIR solo,
+        67 ciclos; el resto es bus y medición. A 44.1\,kHz hay \num{1133} ciclos por
+        muestra.
+  \item Tiempo MM:SS: \texttt{FRAME\_CNT} sube exactamente 8000 por segundo a
+        $f_s = 8$\,kHz, sin deriva en más de 8 minutos.
+\end{itemize}
 
 \section{Observaciones}
 \begin{itemize}

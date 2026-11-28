@@ -14,7 +14,9 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | RAM compartida `shm_ram.s1` | 0x0002_0000 | 0x0002_FFFF | 64 KiB | 5 | reservado |
 | `jtag_uart` | 0x0003_0000 | 0x0003_0007 | 8 B | 1 | hecho |
 | `cpu.timer_sw_agent` (mtime/mtimecmp) | 0x0003_0040 | 0x0003_007F | 64 B | 1 | hecho |
-| PIO KEY / SW / LEDR | 0x0003_0080 | 0x0003_00BF | 3 × 16 B | 2 | reservado |
+| `pio_key` (KEY[3:0], flanco de bajada, IRQ 1) | 0x0003_0080 | 0x0003_008F | 16 B | 2b | hecho |
+| `pio_sw` (SW[9:0]) | 0x0003_0090 | 0x0003_009F | 16 B | 2b | hecho |
+| `pio_ledr` (LEDR[7:0]) | 0x0003_00A0 | 0x0003_00AF | 16 B | 2b | hecho |
 | IP de audio, A/V config, ADC | 0x0003_0100 | 0x0003_01FF | — | 3–4 | reservado |
 | `audio_dsp_0` (FIR, ganancia, MM:SS, 7 seg.) | 0x0003_0200 | 0x0003_02FF | 256 B | 2a | hecho |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
@@ -25,7 +27,8 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 
 | IRQ | Fuente | Fase |
 |---|---|---|
-| 0 | `jtag_uart` | 1 |
+| 0 | `jtag_uart` (bit 16 de `mie`) | 1 |
+| 1 | `pio_key` (bit 17 de `mie`) | 2b |
 
 ## Flujo de build
 

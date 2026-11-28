@@ -16,8 +16,9 @@ set_clock_groups -asynchronous -group [get_clocks {altera_reserved_tck}]
 derive_pll_clocks
 derive_clock_uncertainty
 
-# Entradas y salidas lentas y asincronas: botones (humanos), LED y displays.
+# Entradas y salidas lentas y asincronas: botones e interruptores (humanos), LED y displays.
 # No tienen relacion de fase con CLOCK_50; se sincronizan dentro.
 set_false_path -from [get_ports {KEY[*]}]
+set_false_path -from [get_ports {SW[*]}]
 set_false_path -to   [get_ports {LEDR[*]}]
 set_false_path -to   [get_ports {HEX*}]

@@ -49,6 +49,30 @@
          type = "int";
       }
    }
+   element pio_key
+   {
+      datum _sortIndex
+      {
+         value = "5";
+         type = "int";
+      }
+   }
+   element pio_ledr
+   {
+      datum _sortIndex
+      {
+         value = "7";
+         type = "int";
+      }
+   }
+   element pio_sw
+   {
+      datum _sortIndex
+      {
+         value = "6";
+         type = "int";
+      }
+   }
 }
 ]]></parameter>
  <parameter name="clockCrossingAdapter" value="HANDSHAKE" />
@@ -76,7 +100,22 @@
    type="conduit"
    dir="end" />
  <interface name="clk" internal="clk_50.clk_in" type="clock" dir="end" />
+ <interface
+   name="key"
+   internal="pio_key.external_connection"
+   type="conduit"
+   dir="end" />
+ <interface
+   name="ledr"
+   internal="pio_ledr.external_connection"
+   type="conduit"
+   dir="end" />
  <interface name="reset" internal="clk_50.clk_in_reset" type="reset" dir="end" />
+ <interface
+   name="sw"
+   internal="pio_sw.external_connection"
+   type="conduit"
+   dir="end" />
  <module name="audio_dsp_0" kind="audio_dsp" version="1.0" enabled="1" />
  <module name="clk_50" kind="clock_source" version="25.1" enabled="1">
   <parameter name="clockFrequency" value="50000000" />
@@ -89,9 +128,9 @@
   <parameter name="AUTO_CLK_RESET_DOMAIN" value="1" />
   <parameter name="AUTO_DEVICE" value="5CSEMA5F31C6" />
   <parameter name="AUTO_DEVICE_SPEEDGRADE" value="6" />
-  <parameter name="AUTO_PLATFORM_IRQ_RX_INTERRUPTS_USED" value="1" />
+  <parameter name="AUTO_PLATFORM_IRQ_RX_INTERRUPTS_USED" value="3" />
   <parameter name="clockFrequency" value="50000000" />
-  <parameter name="dataSlaveMapParam"><![CDATA[<address-map><slave name='nios_ram.s1' start='0x0' end='0x20000' type='altera_avalon_onchip_memory2.s1' /><slave name='jtag_uart.avalon_jtag_slave' start='0x30000' end='0x30008' type='altera_avalon_jtag_uart.avalon_jtag_slave' /><slave name='cpu.timer_sw_agent' start='0x30040' end='0x30080' type='intel_niosv_m.timer_sw_agent' /><slave name='audio_dsp_0.avalon_slave' start='0x30200' end='0x30300' type='audio_dsp.avalon_slave' /><slave name='cpu.dm_agent' start='0x40000' end='0x50000' type='intel_niosv_m.dm_agent' /></address-map>]]></parameter>
+  <parameter name="dataSlaveMapParam"><![CDATA[<address-map><slave name='nios_ram.s1' start='0x0' end='0x20000' type='altera_avalon_onchip_memory2.s1' /><slave name='jtag_uart.avalon_jtag_slave' start='0x30000' end='0x30008' type='altera_avalon_jtag_uart.avalon_jtag_slave' /><slave name='cpu.timer_sw_agent' start='0x30040' end='0x30080' type='intel_niosv_m.timer_sw_agent' /><slave name='pio_key.s1' start='0x30080' end='0x30090' type='altera_avalon_pio.s1' /><slave name='pio_sw.s1' start='0x30090' end='0x300A0' type='altera_avalon_pio.s1' /><slave name='pio_ledr.s1' start='0x300A0' end='0x300B0' type='altera_avalon_pio.s1' /><slave name='audio_dsp_0.avalon_slave' start='0x30200' end='0x30300' type='audio_dsp.avalon_slave' /><slave name='cpu.dm_agent' start='0x40000' end='0x50000' type='intel_niosv_m.dm_agent' /></address-map>]]></parameter>
   <parameter name="deviceFamily" value="Cyclone V" />
   <parameter name="enableAvalonInterface" value="false" />
   <parameter name="enableDebug" value="true" />
@@ -159,6 +198,48 @@
   <parameter name="useShallowMemBlocks" value="false" />
   <parameter name="writable" value="true" />
  </module>
+ <module name="pio_key" kind="altera_avalon_pio" version="25.1" enabled="1">
+  <parameter name="bitClearingEdgeCapReg" value="true" />
+  <parameter name="bitModifyingOutReg" value="false" />
+  <parameter name="captureEdge" value="true" />
+  <parameter name="clockRate" value="50000000" />
+  <parameter name="direction" value="Input" />
+  <parameter name="edgeType" value="FALLING" />
+  <parameter name="generateIRQ" value="true" />
+  <parameter name="irqType" value="EDGE" />
+  <parameter name="resetValue" value="0" />
+  <parameter name="simDoTestBenchWiring" value="false" />
+  <parameter name="simDrivenValue" value="0" />
+  <parameter name="width" value="4" />
+ </module>
+ <module name="pio_ledr" kind="altera_avalon_pio" version="25.1" enabled="1">
+  <parameter name="bitClearingEdgeCapReg" value="false" />
+  <parameter name="bitModifyingOutReg" value="false" />
+  <parameter name="captureEdge" value="false" />
+  <parameter name="clockRate" value="50000000" />
+  <parameter name="direction" value="Output" />
+  <parameter name="edgeType" value="RISING" />
+  <parameter name="generateIRQ" value="false" />
+  <parameter name="irqType" value="LEVEL" />
+  <parameter name="resetValue" value="0" />
+  <parameter name="simDoTestBenchWiring" value="false" />
+  <parameter name="simDrivenValue" value="0" />
+  <parameter name="width" value="8" />
+ </module>
+ <module name="pio_sw" kind="altera_avalon_pio" version="25.1" enabled="1">
+  <parameter name="bitClearingEdgeCapReg" value="false" />
+  <parameter name="bitModifyingOutReg" value="false" />
+  <parameter name="captureEdge" value="false" />
+  <parameter name="clockRate" value="50000000" />
+  <parameter name="direction" value="Input" />
+  <parameter name="edgeType" value="RISING" />
+  <parameter name="generateIRQ" value="false" />
+  <parameter name="irqType" value="LEVEL" />
+  <parameter name="resetValue" value="0" />
+  <parameter name="simDoTestBenchWiring" value="false" />
+  <parameter name="simDrivenValue" value="0" />
+  <parameter name="width" value="10" />
+ </module>
  <connection
    kind="avalon"
    version="25.1"
@@ -199,6 +280,29 @@
    kind="avalon"
    version="25.1"
    start="cpu.data_manager"
+   end="pio_key.s1">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x00030080" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection kind="avalon" version="25.1" start="cpu.data_manager" end="pio_sw.s1">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x00030090" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="cpu.data_manager"
+   end="pio_ledr.s1">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x000300a0" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="cpu.data_manager"
    end="cpu.timer_sw_agent">
   <parameter name="arbitrationPriority" value="1" />
   <parameter name="baseAddress" value="0x00030040" />
@@ -215,6 +319,9 @@
  </connection>
  <connection kind="clock" version="25.1" start="clk_50.clk" end="cpu.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="jtag_uart.clk" />
+ <connection kind="clock" version="25.1" start="clk_50.clk" end="pio_key.clk" />
+ <connection kind="clock" version="25.1" start="clk_50.clk" end="pio_sw.clk" />
+ <connection kind="clock" version="25.1" start="clk_50.clk" end="pio_ledr.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="nios_ram.clk1" />
  <connection
    kind="clock"
@@ -228,6 +335,13 @@
    end="jtag_uart.irq">
   <parameter name="irqNumber" value="0" />
  </connection>
+ <connection
+   kind="interrupt"
+   version="25.1"
+   start="cpu.platform_irq_rx"
+   end="pio_key.irq">
+  <parameter name="irqNumber" value="1" />
+ </connection>
  <connection kind="reset" version="25.1" start="clk_50.clk_reset" end="cpu.reset" />
  <connection
    kind="reset"
@@ -239,6 +353,21 @@
    version="25.1"
    start="clk_50.clk_reset"
    end="audio_dsp_0.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="pio_key.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="pio_sw.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="pio_ledr.reset" />
  <connection
    kind="reset"
    version="25.1"

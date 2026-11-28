@@ -42,6 +42,7 @@ static void check(const char *nombre, uint32_t leido, uint32_t esperado)
 
 int main(void)
 {
+    juart_esperar_host(1);   /* el informe de pruebas espera a la terminal */
     juart_puts("\n=== Fase 2a: audio_dsp en AUDIO_DSP_0_BASE = ");
     juart_puthex(AUDIO_DSP_0_BASE);
     juart_puts(" ===\n");
@@ -81,10 +82,13 @@ int main(void)
     DSP[TRACK] = 7;
     DSP[CTRL] = CTRL_TIME_EN | CTRL_TIME_CLR | CTRL_HEX_EN;   /* bypass */
     juart_puts("Displays: deben mostrar 07 00:00 y avanzar 1 s por segundo\n");
+    juart_esperar_host(0);
 
     uint32_t siguiente = ciclos();
     uint32_t ultimo_seg = 0xFFFFFFFFu;
     for (;;) {
+        juart_poll();   /* vaciar el buffer de texto hacia la JTAG UART */
+
         /* Planificacion absoluta: si algo nos atrasa (p. ej. un mensaje),
          * se escriben los pares pendientes y el tiempo no se desvia. */
         if ((int32_t)(ciclos() - siguiente) >= 0) {
