@@ -1,0 +1,148 @@
+% =====================================================================
+% docs/metricas/metricas.tex -- Bitacora de metricas de implementacion
+% Proyecto II CE-1113: reproductor de audio en DE1-SoC (P2, integracion)
+%
+% Una fila por compilacion relevante (fin de cada fase). Los datos salen
+% de hw/quartus/output_files/: de1_soc.flow.rpt (Flow Summary),
+% de1_soc.fit.rpt (Fitter RAM Summary, recursos por entidad) y
+% de1_soc.sta.rpt (Setup/Hold/Fmax). Sirve de base para T8.1-T8.3.
+% Compilar: pdflatex metricas.tex
+% =====================================================================
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\sisetup{group-separator={\,}, group-minimum-digits=4, output-decimal-marker={.}}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+\title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
+\author{P2 — Integración del SoC}
+\date{Última actualización: 28 de noviembre de 2026 (fase 2b)}
+
+\begin{document}
+\maketitle
+
+\section*{Condiciones}
+Quartus Prime Lite 25.1std.0 Build 1129, dispositivo Cyclone V 5CSEMA5F31C6
+(\num{32070} ALMs, \num{4065280} bits de memoria en bloque, 397 M10K, 87 DSP).
+Reloj del sistema: \texttt{CLOCK\_50}, restringido a \SI{20}{\nano\second} en
+\texttt{hw/quartus/de1\_soc.sdc}.
+
+\section{Recursos por fase (sistema completo)}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l l r r r r r r@{}}
+\toprule
+Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
+\midrule
+1 — Nios V/m + RAM 128 KiB + JTAG UART & \texttt{0eae00a}
+  & \num{2279} (7\,\%) & \num{3113} & \num{1051648} (26\,\%) & 132 (33\,\%) & 0 & 15 \\
+2a — + \texttt{audio\_dsp} (FIR, ganancia, MM:SS, HEX0--5) & \texttt{d9de6b0}
+  & \num{3294} (10\,\%) & \num{5228} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 57 \\
+2b — + PIO KEY (IRQ), SW, LEDR & por hacer
+  & \num{3437} (11\,\%) & \num{5376} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 67 \\
+\bottomrule
+\end{tabular}
+\caption{Flow Summary al cierre de cada fase.}
+\end{table}
+
+\section{Tiempos (Timing Analyzer)}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l l r r r r@{}}
+\toprule
+Fase & Reloj & Setup slack & Hold slack & Fmax & Modelo peor caso \\
+\midrule
+1 & \texttt{CLOCK\_50}            & \SI{8.528}{\nano\second}  & \SI{0.279}{\nano\second} & \SI{87.17}{\mega\hertz} & Slow 1100mV 85C \\
+1 & \texttt{altera\_reserved\_tck} & \SI{11.460}{\nano\second} & \SI{0.374}{\nano\second} & \SI{96.03}{\mega\hertz} & Slow 1100mV 85C \\
+2a & \texttt{CLOCK\_50}            & \SI{8.529}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{87.18}{\mega\hertz} & Slow 1100mV 85C \\
+2a & \texttt{altera\_reserved\_tck} & \SI{10.403}{\nano\second} & \SI{0.197}{\nano\second} & \SI{79.83}{\mega\hertz} & Slow 1100mV 85C \\
+2b & \texttt{CLOCK\_50}            & \SI{7.823}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{82.12}{\mega\hertz} & Slow 1100mV 85C \\
+2b & \texttt{altera\_reserved\_tck} & \SI{11.340}{\nano\second} & \SI{0.324}{\nano\second} & \SI{93.87}{\mega\hertz} & Slow 1100mV 85C \\
+\bottomrule
+\end{tabular}
+\caption{Slack positivo $\Rightarrow$ el diseño cumple. Fmax es la frecuencia
+máxima de la ruta más lenta: $1/(20 - 8.528)\,\text{ns} \approx \SI{87.2}{\mega\hertz}$.}
+\end{table}
+
+\section{Desglose de la memoria en bloque (fase 1)}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l l r@{}}
+\toprule
+Memoria & Organización & Bits \\
+\midrule
+\texttt{nios\_ram} (código, datos, pila) & $32768 \times 32$ & \num{1048576} \\
+Banco de registros del Nios V (2 copias, 2 puertos de lectura) & $2 \times (32 \times 32)$ & \num{2048} \\
+FIFO de TX y RX de la JTAG UART & $2 \times (64 \times 8)$ & \num{1024} \\
+\midrule
+Total (coincide con el Flow Summary) & & \num{1051648} \\
+\bottomrule
+\end{tabular}
+\caption{Del \emph{Fitter RAM Summary}. La ROM y los CSR del módulo de depuración
+del Nios van en MLAB (ALMs usados como memoria) y no cuentan aquí.}
+\end{table}
+
+\section{Módulo propio \texttt{audio\_dsp}: aislado y dentro del sistema}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+Medición & ALMs & Registros & Bits de memoria & M10K & DSP \\
+\midrule
+Aislado (P1, commit \texttt{d183cd8}, puertos como pines virtuales) & \num{1032} & \num{1870} & 512 & 1 & 3 \\
+Dentro del sistema, fase 2a (\emph{Fitter Resource Utilization by Entity}) & 850.6 & \num{1980} & 512 & 1 & 3 \\
+\quad \texttt{fir\_pbajo} & 649.7 & \num{1738} & 512 & 1 & 1 \\
+\quad \texttt{ganancia} & 0 & 0 & 0 & 0 & 2 \\
+\quad \texttt{time\_7seg} & 83.8 & 89 & 0 & 0 & 0 \\
+\quad lógica propia de \texttt{audio\_dsp} (registros, bus) & 117.0 & 153 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{El FIR es el 76\,\% de los ALMs del módulo. \texttt{ganancia} no usa ALMs:
+sus dos multiplicaciones (L y R) caben en bloques DSP. Aislado ocupa más ALMs
+porque los 116 pines virtuales y su lógica de E/S no existen dentro del sistema.}
+\end{table}
+
+Costo incremental de la fase 2a frente a la fase 1: $+\num{1015}$ ALMs,
+$+\num{2115}$ registros, $+3$ DSP, $+42$ pines (displays); el resto del
+aumento de ALMs (unos 165) es interconnect para el nuevo agente.
+
+\section{Costo de los PIO (fase 2b)}
+\texttt{pio\_key}: 9.6 ALMs y 21 registros (sincronizador de 2 etapas, captura de
+flanco y máscara de IRQ por bit); \texttt{pio\_sw}: 5.0 ALMs y 10 registros;
+\texttt{pio\_ledr}: 4.8 ALMs y 8 registros. El aumento total de la fase (+143 ALMs)
+es sobre todo interconnect (+72 ALMs) por los tres agentes nuevos.
+
+\section{Mediciones en la tarjeta}
+\begin{itemize}
+  \item Latencia de botones, desde la ISR hasta la atención en el lazo principal:
+        3--7\,\textmu s en 45 presiones (requisito: $<$\SI{200}{\milli\second}).
+        Cero rebotes y cero IRQ sin flanco.
+  \item \texttt{audio\_dsp}: escribir \texttt{SAMPLE\_IN} y leer \texttt{SAMPLE\_OUT}
+        con el FIR activo tomó 112 ciclos (\SI{2.24}{\micro\second}); el FIR solo,
+        67 ciclos; el resto es bus y medición. A 44.1\,kHz hay \num{1133} ciclos por
+        muestra.
+  \item Tiempo MM:SS: \texttt{FRAME\_CNT} sube exactamente 8000 por segundo a
+        $f_s = 8$\,kHz, sin deriva en más de 8 minutos.
+\end{itemize}
+
+\section{Observaciones}
+\begin{itemize}
+  \item Fase 1: la RAM del Nios es el 99.7\,\% de la memoria usada. El presupuesto
+        restante (\num{3013632} bits, unos 368 KiB) debe cubrir la RAM compartida
+        de 64 KiB, las FIFO de audio y el buffer del eco.
+\end{itemize}
+
+\end{document}

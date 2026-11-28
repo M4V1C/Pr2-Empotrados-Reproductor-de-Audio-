@@ -6,13 +6,15 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $Root = Split-Path -Parent $PSScriptRoot
 $Hw   = Join-Path $Root 'hw\quartus'
+# Carpeta de IP propias del grupo (audio_dsp, ...). '$' = rutas por defecto.
+$Search = (To-Fwd "$Root\hw\ip") + '/**/*,$'
 Push-Location $Hw
 try {
     Write-Host '>> qsys-script: tools\build_soc.tcl -> soc_system.qsys' -ForegroundColor Cyan
-    Invoke-Tool 'qsys-script' @("--script=$(To-Fwd "$Root\tools\build_soc.tcl")")
+    Invoke-Tool 'qsys-script' @("--script=$(To-Fwd "$Root\tools\build_soc.tcl")", "--search-path=$Search")
 
     Write-Host '>> qsys-generate: HDL de sintesis (Verilog)' -ForegroundColor Cyan
-    Invoke-Tool 'qsys-generate' @('soc_system.qsys', '--synthesis=VERILOG',
+    Invoke-Tool 'qsys-generate' @('soc_system.qsys', '--synthesis=VERILOG', "--search-path=$Search",
                                   "--output-directory=$(To-Fwd "$Hw\soc_system")")
 
     $sopc = @("$Hw\soc_system.sopcinfo", "$Hw\soc_system\soc_system.sopcinfo") |

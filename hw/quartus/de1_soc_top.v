@@ -1,16 +1,26 @@
 // =====================================================================
-// de1_soc_top.v -- Tope del diseno en la DE1-SoC (Proyecto II CE-1113)
-//
+// de1_soc_top.v -- Tope del diseno en la DE1-SoC
 // El tope es el "cableado" entre los pines fisicos de la tarjeta y el
 // sistema generado por Platform Designer (soc_system). Los nombres de
 // los puertos coinciden con los del .qsf (CLOCK_50, KEY, LEDR, ...).
 //
-// Fase 1: solo reloj, reset y dos LED de diagnostico generados en HW.
+// Fase 1: reloj, reset y dos LED de diagnostico generados en HW.
+// Fase 2a: displays HEX0..HEX5 desde audio_dsp.
+// Fase 2b: KEY, SW y LEDR[7:0] a traves de PIO del Nios.
 // =====================================================================
 module de1_soc_top (
     input  wire        CLOCK_50,
-    input  wire [3:0]  KEY,        // activos en bajo; en fase 2 van a un PIO
-    output wire [9:0]  LEDR
+    input  wire [3:0]  KEY,        // activos en bajo -> pio_key (IRQ por flanco)
+    input  wire [9:0]  SW,         // -> pio_sw
+    output wire [9:0]  LEDR,       // [7:0] <- pio_ledr; [9:8] diagnostico
+    // Displays de 7 segmentos, activos en bajo; bit 0 = segmento a ... bit 6 = g
+    // HEX1..HEX0 = segundos, HEX3..HEX2 = minutos, HEX5..HEX4 = cancion
+    output wire [6:0]  HEX0,
+    output wire [6:0]  HEX1,
+    output wire [6:0]  HEX2,
+    output wire [6:0]  HEX3,
+    output wire [6:0]  HEX4,
+    output wire [6:0]  HEX5
 );
 
     // -----------------------------------------------------------------
@@ -38,14 +48,24 @@ module de1_soc_top (
 
     assign LEDR[9]   = hb_cnt[24];
     assign LEDR[8]   = por_done;   // encendido = reset liberado
-    assign LEDR[7:0] = 8'd0;
 
     // -----------------------------------------------------------------
     // Sistema de Platform Designer
     // -----------------------------------------------------------------
     soc_system u_soc (
-        .clk_clk       (CLOCK_50),
-        .reset_reset_n (por_done)
+        .clk_clk            (CLOCK_50),
+        .reset_reset_n      (por_done),
+        // Fase 2a: conduit de audio_dsp (time_7seg) a los displays
+        .audio_dsp_hex_hex0 (HEX0),
+        .audio_dsp_hex_hex1 (HEX1),
+        .audio_dsp_hex_hex2 (HEX2),
+        .audio_dsp_hex_hex3 (HEX3),
+        .audio_dsp_hex_hex4 (HEX4),
+        .audio_dsp_hex_hex5 (HEX5),
+        // Fase 2b: PIO
+        .key_export         (KEY),
+        .sw_export          (SW),
+        .ledr_export        (LEDR[7:0])
     );
 
 endmodule
