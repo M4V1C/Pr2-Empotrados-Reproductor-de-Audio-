@@ -22,3 +22,10 @@ set_false_path -from [get_ports {KEY[*]}]
 set_false_path -from [get_ports {SW[*]}]
 set_false_path -to   [get_ports {LEDR[*]}]
 set_false_path -to   [get_ports {HEX*}]
+
+# Fase 3: audio. El reloj de MCLK (AUD_XCK) sale del PLL: derive_pll_clocks
+# ya lo crea. BCLK/LRCK/DATA del codec son lentos (<= 3 MHz) y la IP de
+# Audio los muestrea con CLOCK_50 detectando flancos; el I2C es de ~100 kHz.
+set_false_path -from [get_ports {AUD_BCLK AUD_DACLRCK}]
+set_false_path -to   [get_ports {AUD_XCK AUD_DACDAT FPGA_I2C_SCLK FPGA_I2C_SDAT}]
+set_false_path -from [get_ports {FPGA_I2C_SDAT}]

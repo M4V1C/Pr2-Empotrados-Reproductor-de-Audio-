@@ -10,6 +10,7 @@
 # Fase 1: Nios V/m + RAM on-chip + JTAG UART.
 # Fase 2a: audio_dsp (modulo propio de P1: FIR, ganancia, MM:SS y 7 segmentos).
 # Fase 2b: PIO de KEY (IRQ por flanco), SW y LEDR.
+# Fase 3: audio (WM8731): reloj de audio, IP de Audio y Audio/Video Config.
 # Las fases siguientes agregan bloques al final, SIN mover las bases ya
 # asignadas (ver docs/hardware.md), para que system.h no cambie.
 # =====================================================================
@@ -154,5 +155,57 @@ add_interface sw   conduit end
 set_interface_property sw   EXPORT_OF pio_sw.external_connection
 add_interface ledr conduit end
 set_interface_property ledr EXPORT_OF pio_ledr.external_connection
+
+# ---------------------------------------------------------------------
+# Fase 3: audio (IP del University Program, ip/altera/university_program)
+#
+# Reloj maestro del codec (MCLK = AUD_XCK): 12,000 MHz -> el WM8731 en
+# "modo USB" genera 8, 32, 44,1 (44,118) y 48 kHz con UN solo reloj,
+# cambiando su registro R8 en tiempo de ejecucion. Ningun modo del
+# WM8731 da 16 kHz: esas canciones se reproducen a 32 kHz (x2).
+# ---------------------------------------------------------------------
+add_instance audio_pll_0 altera_up_avalon_audio_pll
+set_instance_parameter_value audio_pll_0 gui_refclk     50.0
+set_instance_parameter_value audio_pll_0 audio_clk_freq 12.0
+add_connection clk_50.clk       audio_pll_0.ref_clk
+add_connection clk_50.clk_reset audio_pll_0.ref_reset
+add_interface audio_clk clock source
+set_interface_property audio_clk EXPORT_OF audio_pll_0.audio_clk
+
+# IP de Audio: FIFO de 128 muestras por canal + serializador I2S.
+# El codec es MAESTRO del bus de audio (genera BCLK y LRCK desde MCLK);
+# este IP es esclavo y muestrea BCLK/LRCK con el reloj del sistema, por
+# eso va en clk_50 (sin cruce de dominios en el bus Avalon).
+# Solo salida (audio_in = 0): no se usa el ADC del codec.
+add_instance audio_0 altera_up_avalon_audio
+set_instance_parameter_value audio_0 avalon_bus_type {Memory Mapped}
+set_instance_parameter_value audio_0 audio_in  0
+set_instance_parameter_value audio_0 audio_out 1
+set_instance_parameter_value audio_0 dw        16
+add_connection clk_50.clk       audio_0.clk
+add_connection clk_50.clk_reset audio_0.reset
+add_connection cpu.data_manager audio_0.avalon_audio_slave
+set_connection_parameter_value cpu.data_manager/audio_0.avalon_audio_slave baseAddress 0x00030100
+add_interface audio conduit end
+set_interface_property audio EXPORT_OF audio_0.external_interface
+
+# Audio/Video Config: al salir de reset escribe por I2C los registros del
+# WM8731 (eai = auto-inicializar). Formato "Left Justified", el que usa
+# la IP de Audio. Por su bus Avalon el Nios puede escribir cualquier
+# registro del codec despues (frecuencia de muestreo, volumen).
+add_instance av_config_0 altera_up_avalon_audio_and_video_config
+set_instance_parameter_value av_config_0 device        {On-Board Peripherals}
+set_instance_parameter_value av_config_0 board         {DE1-SoC}
+set_instance_parameter_value av_config_0 eai           1
+set_instance_parameter_value av_config_0 dac_enable    1
+set_instance_parameter_value av_config_0 data_format   {Left Justified}
+set_instance_parameter_value av_config_0 bit_length    16
+set_instance_parameter_value av_config_0 sampling_rate {48 kHz}
+add_connection clk_50.clk       av_config_0.clk
+add_connection clk_50.clk_reset av_config_0.reset
+add_connection cpu.data_manager av_config_0.avalon_av_config_slave
+set_connection_parameter_value cpu.data_manager/av_config_0.avalon_av_config_slave baseAddress 0x00030110
+add_interface av_config conduit end
+set_interface_property av_config EXPORT_OF av_config_0.external_interface
 
 save_system soc_system.qsys

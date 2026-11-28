@@ -7,6 +7,7 @@
 // Fase 1: reloj, reset y dos LED de diagnostico generados en HW.
 // Fase 2a: displays HEX0..HEX5 desde audio_dsp.
 // Fase 2b: KEY, SW y LEDR[7:0] a traves de PIO del Nios.
+// Fase 3: codec de audio WM8731 (MCLK, I2S de salida e I2C).
 // =====================================================================
 module de1_soc_top (
     input  wire        CLOCK_50,
@@ -20,7 +21,14 @@ module de1_soc_top (
     output wire [6:0]  HEX2,
     output wire [6:0]  HEX3,
     output wire [6:0]  HEX4,
-    output wire [6:0]  HEX5
+    output wire [6:0]  HEX5,
+    // Codec WM8731 (fase 3). El codec es maestro: genera BCLK y DACLRCK.
+    output wire        AUD_XCK,       // MCLK 12,000 MHz desde audio_pll_0
+    input  wire        AUD_BCLK,      // reloj de bit (del codec)
+    input  wire        AUD_DACLRCK,   // reloj de canal = fs (del codec)
+    output wire        AUD_DACDAT,    // datos serie hacia el DAC
+    output wire        FPGA_I2C_SCLK, // I2C de configuracion del codec
+    inout  wire        FPGA_I2C_SDAT
 );
 
     // -----------------------------------------------------------------
@@ -65,7 +73,14 @@ module de1_soc_top (
         // Fase 2b: PIO
         .key_export         (KEY),
         .sw_export          (SW),
-        .ledr_export        (LEDR[7:0])
+        .ledr_export        (LEDR[7:0]),
+        // Fase 3: audio
+        .audio_clk_clk      (AUD_XCK),
+        .audio_BCLK         (AUD_BCLK),
+        .audio_DACLRCK      (AUD_DACLRCK),
+        .audio_DACDAT       (AUD_DACDAT),
+        .av_config_SCLK     (FPGA_I2C_SCLK),
+        .av_config_SDAT     (FPGA_I2C_SDAT)
     );
 
 endmodule

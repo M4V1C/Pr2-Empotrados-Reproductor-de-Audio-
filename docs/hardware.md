@@ -17,7 +17,9 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | `pio_key` (KEY[3:0], flanco de bajada, IRQ 1) | 0x0003_0080 | 0x0003_008F | 16 B | 2b | hecho |
 | `pio_sw` (SW[9:0]) | 0x0003_0090 | 0x0003_009F | 16 B | 2b | hecho |
 | `pio_ledr` (LEDR[7:0]) | 0x0003_00A0 | 0x0003_00AF | 16 B | 2b | hecho |
-| IP de audio, A/V config, ADC | 0x0003_0100 | 0x0003_01FF | — | 3–4 | reservado |
+| `audio_0` (FIFO L/R + I²S hacia el WM8731) | 0x0003_0100 | 0x0003_010F | 16 B | 3 | hecho |
+| `av_config_0` (I²C del WM8731) | 0x0003_0110 | 0x0003_011F | 16 B | 3 | hecho |
+| ADC (potenciómetro) | 0x0003_0120 | 0x0003_013F | 32 B | 4 | reservado |
 | `audio_dsp_0` (FIR, ganancia, MM:SS, 7 seg.) | 0x0003_0200 | 0x0003_02FF | 256 B | 2a | hecho |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
 
