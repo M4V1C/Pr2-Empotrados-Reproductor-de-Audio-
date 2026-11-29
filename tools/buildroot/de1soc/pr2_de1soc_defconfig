@@ -1,0 +1,65 @@
+# =====================================================================
+# Buildroot: Linux minimo para el HPS de la DE1-SoC (Proyecto II, fase 5b)
+# Base: configs/socrates_cyclone5_defconfig y terasic_de10nano_cyclone5
+# de Buildroot 2025.02 (otras placas Cyclone V), adaptado a la DE1-SoC.
+#   - Preloader (SPL) + U-Boot: socfpga_de1_soc_defconfig (U-Boot trae la
+#     configuracion del HPS de esta placa en board/terasic/de1-soc/qts)
+#   - Kernel: socfpga_defconfig; device tree de la DE0-Nano-SoC (mismo HPS,
+#     misma UART0, SD y DDR3 de 1 GB; el kernel no trae uno de la DE1-SoC)
+#   - Rootfs: busybox en ext4 (particion 3 de la SD)
+# Las rutas "board/pr2_de1soc/..." las crea build_de1soc.sh.
+# =====================================================================
+BR2_arm=y
+BR2_cortex_a9=y
+BR2_ARM_ENABLE_NEON=y
+BR2_ARM_ENABLE_VFP=y
+BR2_ARM_FPU_NEON=y
+
+# Toolchain precompilado de Bootlin (evita compilar gcc: ahorra ~1 h)
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
+
+BR2_TARGET_GENERIC_HOSTNAME="pr2"
+BR2_TARGET_GENERIC_ISSUE="Proyecto II - Reproductor de audio (HPS)"
+BR2_TARGET_GENERIC_GETTY_PORT="ttyS0"
+BR2_TARGET_GENERIC_GETTY_BAUDRATE_115200=y
+BR2_SYSTEM_DHCP=""
+BR2_ROOTFS_OVERLAY="board/pr2_de1soc/overlay"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="support/scripts/genimage.sh"
+BR2_ROOTFS_POST_SCRIPT_ARGS="-c board/pr2_de1soc/genimage.cfg"
+
+# ---- Kernel ----
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.6.63"
+BR2_LINUX_KERNEL_DEFCONFIG="socfpga"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="intel/socfpga/socfpga_cyclone5_de0_nano_soc"
+BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+
+# ---- Rootfs ----
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="64M"
+# BR2_TARGET_ROOTFS_TAR is not set
+
+# ---- Preloader (SPL) + U-Boot ----
+BR2_TARGET_UBOOT=y
+BR2_TARGET_UBOOT_BUILD_SYSTEM_KCONFIG=y
+BR2_TARGET_UBOOT_CUSTOM_VERSION=y
+BR2_TARGET_UBOOT_CUSTOM_VERSION_VALUE="2024.07"
+BR2_TARGET_UBOOT_BOARD_DEFCONFIG="socfpga_de1_soc"
+BR2_TARGET_UBOOT_CONFIG_FRAGMENT_FILES="board/pr2_de1soc/uboot.fragment"
+BR2_TARGET_UBOOT_NEEDS_DTC=y
+BR2_TARGET_UBOOT_NEEDS_OPENSSL=y
+BR2_TARGET_UBOOT_NEEDS_GNUTLS=y
+# u-boot-with-spl.sfp = 4 copias del SPL (con CRC) + u-boot.img: es lo que
+# la ROM de arranque del HPS busca en la particion tipo 0xA2 de la SD.
+BR2_TARGET_UBOOT_FORMAT_CUSTOM=y
+BR2_TARGET_UBOOT_FORMAT_CUSTOM_NAME="u-boot-with-spl.sfp"
+
+# ---- Herramientas del host para armar sdcard.img ----
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_MTOOLS=y
+BR2_PACKAGE_HOST_UBOOT_TOOLS=y

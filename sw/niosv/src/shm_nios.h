@@ -47,7 +47,17 @@ typedef struct {
     shm_nios_hooks_t hooks;
     uint32_t total_frames;
     int ready;
+    uint32_t meta_seq; /* ultimo META_SEQ copiado con exito (0 = ninguno) */
 } shm_nios_t;
+
+/* Copia local de los metadatos que publica el HPS (ver el bloque 0x0100 en shm_protocol.h). */
+typedef struct {
+    uint32_t track, count, fs, dur_ms, channels, pstate;
+    char title[SHM_META_STR];
+    char artist[SHM_META_STR];
+    char album[SHM_META_STR];
+    char file[SHM_META_STR];
+} shm_nios_meta_t;
 
 /* 'base' es la direccion de la RAM compartida (SHM_BASE en system.h). 'hooks' puede ser NULL. */
 void shm_nios_init(shm_nios_t *n, volatile uint32_t *base, const shm_nios_hooks_t *hooks);
@@ -68,6 +78,11 @@ uint32_t shm_nios_state(const shm_nios_t *n);
 /* Estado visible para el HPS. */
 void shm_nios_set_filter(shm_nios_t *n, uint32_t filter);
 void shm_nios_set_volume(shm_nios_t *n, uint32_t volume);
+
+/* Lee los metadatos si el HPS publico unos nuevos. Devuelve 1 si 'm' se actualizo, 0 si no
+ * hay nada nuevo (o el HPS los esta escribiendo justo ahora: se reintenta en la proxima
+ * llamada). Llamarla de vez en cuando (por ejemplo cada 100 ms) desde el lazo principal. */
+int shm_nios_meta(shm_nios_t *n, shm_nios_meta_t *m);
 
 /* Publica un evento para el HPS (por ejemplo desde la ISR de botones).
  * Devuelve 1 si quedo en la cola, 0 si estaba llena (el evento se descarta). */

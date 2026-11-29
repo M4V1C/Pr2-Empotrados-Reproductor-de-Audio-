@@ -119,3 +119,18 @@ docs/metricas/*.aux
 docs/metricas/*.log
 docs/metricas/*.out
 docs/metricas/*.pdf
+
+# Resumen de timing de la DDR3 que regenera cada compilacion
+hw/quartus/hps_sdram_p0_summary.csv
+
+# Fase 3b: fragmentos de canciones (con derechos de autor) y su ROM
+hw/quartus/audio_rom.hex
+build/*.wav
+
+# Salidas de simulacion y pruebas
+sim/*.vvp
+sim/*.log
+sw/niosv/test/build/
+
+# Las carpetas init.d de Linux no son archivos de dependencias (*.d)
+!init.d/

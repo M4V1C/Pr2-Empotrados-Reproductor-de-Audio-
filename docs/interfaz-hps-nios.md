@@ -335,3 +335,44 @@ botones. Todo eso requiere la placa.
 - [ ] Revisado y aprobado por el equipo (preguntas 1 y 2 en particular).
 - [ ] RAM compartida agregada al `.qsys` y al device tree.
 - [ ] Probado en la placa.
+
+## 12. Metadatos para la pantalla (protocolo v2)
+
+El Nios maneja la pantalla VGA, pero los metadatos los conoce el HPS (parser WAV de
+`sw/storage`). Se agregó un bloque a la RAM compartida (`sw/common/shm_protocol.h`):
+
+| Offset | Campo | Escritor |
+|---|---|---|
+| 0x0100 | `META_SEQ`: 0 = sin datos; impar = el HPS está escribiendo; par = listo | HPS |
+| 0x0104 | número de canción seleccionada (1..N) | HPS |
+| 0x0108 | total de canciones | HPS |
+| 0x010C | fs del archivo (Hz) | HPS |
+| 0x0110 | duración (ms) | HPS |
+| 0x0114 | canales del archivo | HPS |
+| 0x0118 | estado del reproductor del HPS (`SHM_PST_*`; `EMPTY` = no hay canciones) | HPS |
+| 0x0120 | título (64 B, UTF-8 o Latin-1, con NUL) | HPS |
+| 0x0160 | artista (64 B) | HPS |
+| 0x01A0 | álbum (64 B) | HPS |
+| 0x01E0 | nombre del archivo (64 B) | HPS |
+
+**Coherencia sin cerrojos (seqlock de un solo escritor).** El HPS pone `META_SEQ` impar, escribe
+los campos y lo deja par (+1). El Nios lee `META_SEQ` (s1), copia, y vuelve a leerlo (s2): si es
+impar o `s1 != s2`, la copia pudo mezclar dos canciones y se descarta hasta la próxima vuelta.
+Las cadenas se escriben y leen palabra por palabra (32 bits); el HPS las corta sin partir un
+carácter UTF-8. El Nios las convierte a ASCII de 7 bits (la fuente del VGA no tiene tildes).
+
+El reproductor (`player.c`) publica con el gancho opcional `sink.meta` cada vez que cambia la
+canción seleccionada (aunque esté detenido) o el estado. `shm_hps_init` borra el bloque.
+
+**Frecuencias.** El códec usa MCLK = 12,288 MHz en modo normal (8, 32 y 48 kHz exactos). El
+HPS sigue enviando la fs del archivo en `LOAD` (8000, 16000 o 44100; también se aceptan 32000
+y 48000) y el Nios remuestrea por interpolación lineal: 16 kHz → 32 kHz y 44,1 kHz → 48 kHz
+(`sw/niosv/src/remuestreo.c`). Los filtros, el FIR y el contador MM:SS trabajan a la fs del
+archivo, antes del remuestreo.
+
+**Verificación (29-11).** `make -C sw/hps test`: 100 verificaciones, 0 fallos (antes 77). Las
+nuevas: metadatos de la canción 1 al iniciar; la selección cambia con "siguiente" estando
+detenido; estados reproduciendo, pausa y detenido; un botón del Nios que cambia de canción;
+estrés del seqlock (200 000 publicaciones alternando dos juegos mientras un lector copia sin
+pausa: ~110 000 copias aceptadas y 0 mezcladas; sin la segunda lectura de `META_SEQ` la
+misma prueba acepta cientos de copias mezcladas y falla); corte de cadenas UTF-8 largas.
