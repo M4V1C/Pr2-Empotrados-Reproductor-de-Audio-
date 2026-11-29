@@ -4,6 +4,20 @@
 
 #include "../common/shm_protocol.h"
 
+/* Avisa a la pantalla si cambio la cancion seleccionada o el estado (sink.meta es opcional). */
+static void publicar(player_t *p)
+{
+    if (!p->sink.meta)
+        return;
+    if (p->meta_ok && p->meta_index == p->index && p->meta_state == p->state)
+        return;
+    p->sink.meta(p->sink.ctx, &p->pl->tracks[p->index], (uint32_t)p->index + 1u,
+                 (uint32_t)p->pl->count, (int)p->state);
+    p->meta_ok = 1;
+    p->meta_index = p->index;
+    p->meta_state = p->state;
+}
+
 static void cerrar_lector(player_t *p)
 {
     if (p->reader_open)
@@ -89,6 +103,7 @@ int player_init(player_t *p, const playlist_t *pl, const player_sink_t *sink)
     p->pl = pl;
     p->sink = *sink;
     p->state = PLAYER_STOPPED;
+    publicar(p);
     return 0;
 }
 
@@ -110,16 +125,18 @@ void player_play_pause(player_t *p)
             p->state = PLAYER_PLAYING;
         break;
     }
+    publicar(p);
 }
 
 void player_stop(player_t *p)
 {
     if (p->state != PLAYER_STOPPED)
         a_detenido(p);
+    publicar(p);
 }
 
-void player_next(player_t *p) { mover(p, +1); }
-void player_prev(player_t *p) { mover(p, -1); }
+void player_next(player_t *p) { mover(p, +1); publicar(p); }
+void player_prev(player_t *p) { mover(p, -1); publicar(p); }
 
 static void atender_evento(player_t *p, uint32_t evt)
 {
@@ -139,6 +156,7 @@ void player_tick(player_t *p)
     while (p->sink.poll_event(p->sink.ctx, &evt))
         atender_evento(p, evt);
 
+    publicar(p); /* tambien cubre el avance automatico de la vuelta anterior */
     if (p->state == PLAYER_STOPPED)
         return;
 
@@ -152,6 +170,7 @@ void player_tick(player_t *p)
     /* Reproduccion continua: al terminar una cancion empieza la siguiente. */
     if (p->state == PLAYER_PLAYING && p->sink.state(p->sink.ctx) == SHM_ST_ENDED)
         mover(p, +1);
+    publicar(p);
 }
 
 player_state_t player_state(const player_t *p) { return p->state; }

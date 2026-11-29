@@ -16,7 +16,7 @@ HDRS := shm_hps.h shm_sink.h player.h ../common/shm_protocol.h ../niosv/src/shm_
 # Compilador cruzado del Nios V (viene con Quartus: source scripts/env.sh del Taller 09)
 RISCV_PREFIX ?= riscv32-unknown-elf-
 
-.PHONY: all test nios-check clean
+.PHONY: all test nios-check reproductor clean
 
 all: $(BUILD)/test_comm
 
@@ -38,6 +38,16 @@ nios-check: | $(BUILD)
 	    echo "FALLO: shm_nios.c tiene simbolos externos:"; \
 	    $(RISCV_PREFIX)nm -u $(BUILD)/shm_nios_rv32.o; exit 1; \
 	else echo "OK: shm_nios.c compila para RV32I sin dependencias externas"; fi
+
+# Programa del HPS (en el PC solo se compila para revisar errores; en la placa lo compila
+# tools/buildroot/build_de1soc.sh con el compilador cruzado de Buildroot).
+APP_SRCS := main_reproductor.c player.c shm_hps.c shm_sink.c \
+            $(STORAGE)/playlist.c $(STORAGE)/track_reader.c $(STORAGE)/wav_meta.c
+
+reproductor: $(BUILD)/reproductor
+
+$(BUILD)/reproductor: $(APP_SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) $(APP_SRCS) -o $@
 
 $(BUILD):
 	mkdir -p $@

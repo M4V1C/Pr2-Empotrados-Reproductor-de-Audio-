@@ -31,6 +31,9 @@ typedef struct {
     void (*write)(void *ctx, const uint32_t *frames, size_t n);   /* n <= free_frames */
     uint32_t (*state)(void *ctx);                                 /* SHM_ST_* del Nios */
     int (*poll_event)(void *ctx, uint32_t *evt);                  /* 1 si hay evento */
+    /* Opcional (puede ser NULL): cancion seleccionada y estado, para la pantalla. Se llama
+     * cuando cambia la cancion o el estado del reproductor. 'state' es un player_state_t. */
+    void (*meta)(void *ctx, const track_t *t, uint32_t track_no, uint32_t count, int state);
     void *ctx;
 } player_sink_t;
 
@@ -44,6 +47,9 @@ typedef struct {
     track_reader_t reader;
     int reader_open;
     int reader_done;       /* ya se entregaron todas las tramas (o hubo error) */
+    int meta_ok;           /* ya se publico la seleccion actual con sink.meta */
+    size_t meta_index;     /* ultima cancion publicada */
+    player_state_t meta_state; /* ultimo estado publicado */
     uint32_t block[PLAYER_BLOCK_FRAMES];
 } player_t;
 

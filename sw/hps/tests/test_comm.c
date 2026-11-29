@@ -104,6 +104,11 @@ typedef struct {
     uint32_t seg_fs[MAX_SEG];
     uint32_t seg_total[MAX_SEG];
     volatile int nseg;
+    /* metadatos que ve el Nios (shm_nios_meta), copiados bajo 'mtx' */
+    pthread_mutex_t mtx;
+    shm_nios_meta_t meta;
+    volatile uint32_t meta_updates;
+    volatile uint32_t meta_torn;   /* copias aceptadas pero mezcladas (debe quedar en 0) */
 } sim_t;
 
 static sim_t sim;
@@ -123,14 +128,41 @@ static void on_load(void *ctx, uint32_t fs, uint32_t total, uint32_t track)
     s->nseg = i + 1;
 }
 
+/* Una copia es coherente si todas las cadenas de prueba "patron" son del mismo caracter que
+ * indica el numero de cancion (ver test_seqlock). Las demas copias no se revisan asi. */
+static int meta_mezclada(const shm_nios_meta_t *m)
+{
+    size_t i, n = strlen(m->title);
+    char c;
+
+    if (m->track < 100u)
+        return 0; /* no es una cancion de la prueba de estres */
+    c = (char)('A' + (m->track - 100u));
+    if (n != SHM_META_STR - 1u || strlen(m->artist) != n || strlen(m->album) != n)
+        return 1;
+    for (i = 0; i < n; i++)
+        if (m->title[i] != c || m->artist[i] != c || m->album[i] != c)
+            return 1;
+    return m->count != m->track || m->fs != m->track;
+}
+
 static void *nios_main(void *arg)
 {
     sim_t *s = arg;
 
     while (s->run) {
         int i;
+        shm_nios_meta_t m;
 
         shm_nios_service(&s->nios);
+        if (shm_nios_meta(&s->nios, &m)) {
+            if (meta_mezclada(&m))
+                s->meta_torn = s->meta_torn + 1u;
+            pthread_mutex_lock(&s->mtx);
+            s->meta = m;
+            s->meta_updates = s->meta_updates + 1u;
+            pthread_mutex_unlock(&s->mtx);
+        }
         if (s->inject) {
             shm_nios_push_event(&s->nios, s->inject, 0);
             s->inject = 0;
@@ -158,6 +190,9 @@ static void start_sim(void)
     sim.cap_len = 0;
     sim.nseg = 0;
     sim.inject = 0;
+    sim.meta_updates = 0;
+    sim.meta_torn = 0;
+    memset(&sim.meta, 0, sizeof sim.meta);
     shm_nios_init(&sim.nios, shm_mem, &h);
     sim.run = 1;
     pthread_create(&sim.th, NULL, nios_main, &sim);
@@ -377,6 +412,154 @@ static void test_comandos_y_errores(void)
     CHECK(shm_hps_command(&hps, SHM_CMD_STOP, 0, 0, 0) == -1);
 }
 
+/* ------------------------------------------------------------------ metadatos */
+
+static shm_nios_meta_t meta_actual(void)
+{
+    shm_nios_meta_t m;
+
+    pthread_mutex_lock(&sim.mtx);
+    m = sim.meta;
+    pthread_mutex_unlock(&sim.mtx);
+    return m;
+}
+
+static uint32_t want_track, want_pstate;
+static int meta_es(void)
+{
+    shm_nios_meta_t m = meta_actual();
+
+    return sim.meta_updates > 0 && m.track == want_track && m.pstate == want_pstate;
+}
+
+static int meta_igual_a(const shm_nios_meta_t *m, size_t idx)
+{
+    const track_t *t = &pl.tracks[idx];
+    const char *nombre = strrchr(t->path, '/');
+
+    return m->count == 3 && m->fs == t->info.sample_rate && m->dur_ms == t->info.duration_ms &&
+           m->channels == t->info.channels && strcmp(m->title, t->info.title) == 0 &&
+           strcmp(m->artist, t->info.artist) == 0 && strcmp(m->album, t->info.album) == 0 &&
+           strcmp(m->file, nombre + 1) == 0;
+}
+
+static void test_metadatos(void)
+{
+    shm_nios_meta_t m;
+
+    begin(); /* player_init ya publica la cancion 1 detenida */
+    want_track = 1; want_pstate = SHM_PST_STOPPED;
+    CHECK(pump(1000, meta_es));
+    m = meta_actual();
+    CHECK(meta_igual_a(&m, 0));
+    CHECK(strcmp(m.file, "1_a.wav") == 0 && m.title[0] != '\0');
+
+    player_next(&player); /* detenido: solo cambia la seleccion, la pantalla debe seguirla */
+    want_track = 2;
+    CHECK(pump(1000, meta_es));
+    m = meta_actual();
+    CHECK(meta_igual_a(&m, 1));
+
+    player_play_pause(&player);
+    want_pstate = SHM_PST_PLAYING;
+    CHECK(pump(1000, meta_es));
+    player_play_pause(&player);
+    want_pstate = SHM_PST_PAUSED;
+    CHECK(pump(1000, meta_es));
+
+    sim.inject = SHM_EVT_BTN_NEXT; /* boton -> HPS -> cancion 3 sonando -> pantalla */
+    want_track = 3; want_pstate = SHM_PST_PLAYING;
+    CHECK(pump(2000, meta_es));
+    m = meta_actual();
+    CHECK(meta_igual_a(&m, 2) && m.fs == 44100);
+
+    player_stop(&player);
+    want_pstate = SHM_PST_STOPPED;
+    CHECK(pump(1000, meta_es));
+    CHECK(sim.meta_torn == 0);
+    stop_sim();
+}
+
+/* El HPS publica sin parar dos juegos de metadatos distintos mientras un lector copia sin
+ * pausa: el "seqlock" debe descartar toda copia que mezcle los dos. El lector usa su propia
+ * instancia de shm_nios (solo lee el bloque de metadatos) y olvida META_SEQ en cada vuelta
+ * para forzar una copia completa cada vez. */
+static volatile int lector_run;
+static volatile uint32_t lector_ok, lector_torn;
+
+static void *lector_main(void *arg)
+{
+    shm_nios_t r;
+    shm_nios_meta_t m;
+
+    (void)arg;
+    shm_nios_init(&r, shm_mem, NULL);
+    r.ready = 1;
+    while (lector_run) {
+        r.meta_seq = 0;
+        if (shm_nios_meta(&r, &m)) {
+            lector_ok = lector_ok + 1u;
+            if (meta_mezclada(&m))
+                lector_torn = lector_torn + 1u;
+        }
+    }
+    return NULL;
+}
+
+static void test_seqlock(void)
+{
+    char a[SHM_META_STR], b[SHM_META_STR];
+    shm_hps_meta_t ma, mb;
+    pthread_t th;
+    int i;
+
+    memset(a, 'A', sizeof a); a[SHM_META_STR - 1] = '\0';
+    memset(b, 'B', sizeof b); b[SHM_META_STR - 1] = '\0';
+    ma = (shm_hps_meta_t){100, 100, 100, 0, 2, SHM_PST_PLAYING, a, a, a, "a.wav"};
+    mb = (shm_hps_meta_t){101, 101, 101, 0, 2, SHM_PST_PLAYING, b, b, b, "b.wav"};
+    begin();
+    lector_ok = lector_torn = 0;
+    lector_run = 1;
+    pthread_create(&th, NULL, lector_main, NULL);
+    for (i = 0; i < 200000; i++) {
+        shm_hps_set_meta(&hps, (i & 1) ? &mb : &ma);
+        if (i % 2000 == 1999)
+            usleep(100); /* ventanas quietas: ahi la copia debe entrar entera */
+    }
+    lector_run = 0;
+    pthread_join(th, NULL);
+    printf("seqlock: %u copias aceptadas, %u mezcladas\n", lector_ok, lector_torn);
+    CHECK(lector_ok > 0);
+    CHECK(lector_torn == 0);
+    CHECK(sim.meta_torn == 0);
+    stop_sim();
+}
+
+/* Cadenas largas: se cortan a 63 bytes sin partir un caracter UTF-8 de 2 bytes. */
+static void test_meta_utf8(void)
+{
+    char largo[200];
+    shm_hps_meta_t m;
+    shm_nios_meta_t r;
+    size_t i, n;
+
+    for (i = 0; i + 2 < sizeof largo; i += 2) {
+        largo[i] = (char)0xC3; /* "n con tilde" en UTF-8: C3 B1 */
+        largo[i + 1] = (char)0xB1;
+    }
+    largo[i] = '\0';
+    m = (shm_hps_meta_t){1, 1, 8000, 1000, 1, SHM_PST_STOPPED, largo, "x", NULL, "f.wav"};
+    begin();
+    shm_hps_set_meta(&hps, &m);
+    usleep(5000);
+    r = meta_actual();
+    n = strlen(r.title);
+    CHECK(n == 62);                                   /* 31 caracteres completos */
+    CHECK((unsigned char)r.title[n - 1] == 0xB1);     /* termina en un caracter entero */
+    CHECK(strcmp(r.artist, "x") == 0 && r.album[0] == '\0');
+    stop_sim();
+}
+
 static void test_ring_helpers(void)
 {
     uint32_t buf[SHM_RING_WORDS + 10];
@@ -409,6 +592,7 @@ int main(void)
     char path[300], cmd[400];
     size_t i;
 
+    pthread_mutex_init(&sim.mtx, NULL);
     if (!mkdtemp(dir)) {
         perror("mkdtemp");
         return 2;
@@ -426,6 +610,9 @@ int main(void)
     test_comandos_y_errores();
     test_ring_helpers();
     test_lista_vacia();
+    test_metadatos();
+    test_seqlock();
+    test_meta_utf8();
 
     player_close(&player);
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);

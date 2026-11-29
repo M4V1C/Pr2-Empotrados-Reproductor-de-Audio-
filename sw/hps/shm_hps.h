@@ -15,6 +15,7 @@
 
 typedef struct {
     volatile uint32_t *base;
+    uint32_t meta_seq;   /* ultimo META_SEQ publicado (par) */
     uint32_t seq;        /* ultimo numero de secuencia usado */
     uint32_t timeout_ms; /* espera maxima del ACK de un comando (por defecto 100) */
 } shm_hps_t;
@@ -49,6 +50,21 @@ uint32_t shm_hps_frames_played(const shm_hps_t *s);
 uint32_t shm_hps_filter(const shm_hps_t *s);
 uint32_t shm_hps_volume(const shm_hps_t *s);
 uint32_t shm_hps_underruns(const shm_hps_t *s);
+
+/* Metadatos para la pantalla del Nios (bloque 0x0100 de shm_protocol.h). Las cadenas pueden
+ * ser NULL (= vacias) y se recortan a SHM_META_STR - 1 bytes sin partir un caracter UTF-8. */
+typedef struct {
+    uint32_t track;    /* 1..N, 0 si no hay */
+    uint32_t count;    /* canciones en la lista */
+    uint32_t fs;       /* Hz del archivo */
+    uint32_t dur_ms;
+    uint32_t channels;
+    uint32_t pstate;   /* SHM_PST_* */
+    const char *title, *artist, *album, *file;
+} shm_hps_meta_t;
+
+/* Publica los metadatos con el protocolo "seqlock" (META_SEQ impar mientras escribe). */
+void shm_hps_set_meta(shm_hps_t *s, const shm_hps_meta_t *m);
 
 /* Saca un evento de la cola (botones). Devuelve 1 si habia uno, 0 si no. */
 int shm_hps_event_pop(shm_hps_t *s, uint32_t *evt);

@@ -10,6 +10,7 @@
 // Fase 3: codec de audio WM8731 (MCLK, I2S de salida e I2C).
 // Fase 4: ADC LTC2308 por SPI (potenciometro de volumen).
 // Fase 5: HPS (DDR3 y perifericos del ARM) y RAM compartida.
+// T2.7: pantalla VGA de texto (80 x 60) para los metadatos.
 // =====================================================================
 module de1_soc_top (
     input  wire        CLOCK_50,
@@ -36,6 +37,15 @@ module de1_soc_top (
     output wire        ADC_DIN,       // FPGA -> ADC (canal y modo)
     input  wire        ADC_DOUT,      // ADC -> FPGA (resultado de 12 bits)
     output wire        ADC_SCLK,
+    // VGA (T2.7): DAC de video ADV7123 de la tarjeta, 640x480 a ~60 Hz
+    output wire [7:0]  VGA_R,
+    output wire [7:0]  VGA_G,
+    output wire [7:0]  VGA_B,
+    output wire        VGA_CLK,       // reloj de pixel (25 MHz) para el DAC
+    output wire        VGA_HS,
+    output wire        VGA_VS,
+    output wire        VGA_BLANK_N,
+    output wire        VGA_SYNC_N,
     // HPS (fase 5): DDR3 y E/S de los perifericos del ARM (pines dedicados).
     // Lista tomada del DE1-SoC Computer de FPGAcademy.
     output wire [14:0]   HPS_DDR3_ADDR,
@@ -144,6 +154,14 @@ module de1_soc_top (
         .adc_cs_n           (ADC_CS_N),
         .adc_dout           (ADC_DOUT),
         .adc_din            (ADC_DIN),
+        .vga_CLK            (VGA_CLK),
+        .vga_HS             (VGA_HS),
+        .vga_VS             (VGA_VS),
+        .vga_BLANK          (VGA_BLANK_N),
+        .vga_SYNC           (VGA_SYNC_N),
+        .vga_R              (VGA_R),
+        .vga_G              (VGA_G),
+        .vga_B              (VGA_B),
         .av_config_SCLK     (FPGA_I2C_SCLK),
         .av_config_SDAT     (FPGA_I2C_SDAT),
         // Fase 5: HPS

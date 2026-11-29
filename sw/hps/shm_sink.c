@@ -1,5 +1,7 @@
 #include "shm_sink.h"
 
+#include <string.h>
+
 static int cmd(void *ctx, uint32_t code, uint32_t a0, uint32_t a1, uint32_t a2)
 {
     return shm_hps_command((shm_hps_t *)ctx, code, a0, a1, a2) == SHM_RES_OK ? 0 : -1;
@@ -34,6 +36,25 @@ static int sk_event(void *ctx, uint32_t *evt)
     return shm_hps_event_pop((shm_hps_t *)ctx, evt);
 }
 
+static void sk_meta(void *ctx, const track_t *t, uint32_t track_no, uint32_t count, int state)
+{
+    shm_hps_meta_t m;
+    const char *nombre = strrchr(t->path, '/');
+
+    m.track = track_no;
+    m.count = count;
+    m.fs = t->info.sample_rate;
+    m.dur_ms = t->info.duration_ms;
+    m.channels = t->info.channels;
+    m.pstate = state == PLAYER_PLAYING ? SHM_PST_PLAYING
+             : state == PLAYER_PAUSED  ? SHM_PST_PAUSED : SHM_PST_STOPPED;
+    m.title = t->info.title;
+    m.artist = t->info.artist;
+    m.album = t->info.album;
+    m.file = nombre ? nombre + 1 : t->path;
+    shm_hps_set_meta((shm_hps_t *)ctx, &m);
+}
+
 void shm_sink_init(player_sink_t *sink, shm_hps_t *h)
 {
     sink->load = sk_load;
@@ -44,5 +65,6 @@ void shm_sink_init(player_sink_t *sink, shm_hps_t *h)
     sink->write = sk_write;
     sink->state = sk_state;
     sink->poll_event = sk_event;
+    sink->meta = sk_meta;
     sink->ctx = h;
 }

@@ -33,16 +33,36 @@ fi
 
 # Archivos de la placa dentro del arbol de Buildroot
 B=$BR_DIR/board/pr2_de1soc
-rm -rf "$B"; mkdir -p "$B/overlay"
+rm -rf "$B"; mkdir -p "$B/overlay/usr/bin"
 cp "$HERE/de1soc/genimage.cfg" "$B/"
+cp -r "$HERE/de1soc/overlay/." "$B/overlay/"
 cp "$HERE/de1soc/pr2_de1soc_defconfig" "$BR_DIR/configs/"
 # extlinux.conf va a la particion FAT (genimage la toma de output/images)
 mkdir -p "$BR_DIR/output/images/extlinux"
 cp "$HERE/de1soc/boot/extlinux.conf" "$BR_DIR/output/images/extlinux/"
+# carpeta de canciones en la particion FAT (los WAV se copian desde Windows)
+mkdir -p "$BR_DIR/output/images/musica"
+cat > "$BR_DIR/output/images/musica/LEEME.txt" <<'TXT'
+Copie aqui las canciones: archivos .wav PCM de 16 bits, mono o estereo, a 8000, 16000 o
+44100 Hz. El titulo, artista y album salen de las etiquetas LIST/INFO del WAV (INAM, IART,
+IPRD); si no las tiene, del nombre "Artista - Titulo.wav".
+TXT
 
 cd "$BR_DIR"
 make pr2_de1soc_defconfig
 make -j"$(nproc)" 2>&1 | tee "$WORK/build.log"
+
+# Programa del HPS (sw/hps + sw/storage) con el compilador cruzado que Buildroot acaba de
+# instalar; va al overlay (/usr/bin/reproductor) y un segundo 'make' rearma la imagen (rapido:
+# solo vuelve a empaquetar el rootfs y la SD).
+CC=$(ls "$BR_DIR"/output/host/bin/arm-*-linux-gnueabihf-gcc 2>/dev/null | head -1)
+[ -n "$CC" ] || { echo "No se encontro el compilador cruzado en output/host/bin" >&2; exit 1; }
+echo ">> Compilando el reproductor del HPS con $(basename "$CC")"
+SW=$REPO/sw
+"$CC" -std=c11 -O2 -Wall -Wextra -o "$B/overlay/usr/bin/reproductor" \
+    "$SW/hps/main_reproductor.c" "$SW/hps/player.c" "$SW/hps/shm_hps.c" "$SW/hps/shm_sink.c" \
+    "$SW/storage/playlist.c" "$SW/storage/track_reader.c" "$SW/storage/wav_meta.c"
+make 2>&1 | tee -a "$WORK/build.log"
 
 mkdir -p "$REPO/build"
 cp output/images/sdcard.img "$REPO/build/sdcard_de1soc.img"

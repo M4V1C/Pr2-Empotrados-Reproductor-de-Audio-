@@ -36,3 +36,10 @@ set_false_path -from [get_ports {FPGA_I2C_SDAT}]
 # de uno: se excluyen del analisis como las demas E/S lentas.
 set_false_path -to   [get_ports {ADC_SCLK ADC_CS_N ADC_DIN}]
 set_false_path -from [get_ports {ADC_DOUT}]
+
+# VGA (T2.7): el reloj de pixel de 25 MHz sale del PLL de video y
+# derive_pll_clocks ya lo crea. Las salidas al DAC ADV7123 cambian con ese
+# reloj y el DAC las captura con VGA_CLK, que el controlador genera del
+# mismo reloj y viaja junto a los datos: con 40 ns de periodo el margen es
+# enorme, asi que no se analizan como las demas E/S lentas.
+set_false_path -to [get_ports {VGA_R[*] VGA_G[*] VGA_B[*] VGA_CLK VGA_HS VGA_VS VGA_BLANK_N VGA_SYNC_N}]

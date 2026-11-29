@@ -19,12 +19,38 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | `pio_ledr` (LEDR[7:0]) | 0x0003_00A0 | 0x0003_00AF | 16 B | 2b | hecho |
 | `audio_0` (FIFO L/R + I²S hacia el WM8731) | 0x0003_0100 | 0x0003_010F | 16 B | 3 | hecho |
 | `av_config_0` (I²C del WM8731) | 0x0003_0110 | 0x0003_011F | 16 B | 3 | hecho |
-| `adc_0` ADC Controller (LTC2308, potenciómetro en ADC_IN0) | 0x0003_0120 | 0x0003_013F | 32 B | 4 | por probar |
+| `adc_0` ADC Controller (LTC2308, potenciómetro en ADC_IN0) | 0x0003_0120 | 0x0003_013F | 32 B | 4 | hecho |
 | `audio_dsp_0` (FIR, ganancia, MM:SS, 7 seg.) | 0x0003_0200 | 0x0003_02FF | 256 B | 2a | hecho |
+| `vga_char_0` control (bit 16 = borrar; +4 = resolución 60×80) | 0x0003_0300 | 0x0003_0307 | 8 B | T2.7 | por probar |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
+| `vga_char_0` buffer de caracteres (80×60, byte = ASCII; dir. = fila·128 + col.) | 0x0005_0000 | 0x0005_1FFF | 8 KiB | T2.7 | por probar |
 | `audio_rom` (ROM de prueba, **temporal**: se quita del sistema final) | 0x0008_0000 | 0x0009_FFFF | 128 KiB | 3b | por probar |
 
 `instruction_manager` solo ve `nios_ram.s1` (en 0x0).
+
+## Pantalla VGA (T2.7)
+
+Cadena del University Program (como el `VGA_Subsystem` del DE1-SoC Computer de FPGAcademy,
+sin el buffer de píxeles):
+
+```
+Nios --Avalon-MM--> vga_char_0 --Avalon-ST--> vga_fifo_0 --------> vga_ctrl_0 --> VGA_* (ADV7123)
+                    (clk_50)      30 bits RGB  (50 -> 25 MHz)        (25 MHz)
+video_pll_0: 50 MHz -> 25 MHz (reloj de píxel de 640x480 a ~60 Hz) + reset hasta que engancha
+```
+
+* `vga_char_0`: matriz de 80×60 caracteres ASCII de 7 bits en M10K; la ROM de fuente (8×8)
+  los convierte en píxeles blancos sobre negro (color de 1 bit). La dirección de la celda es
+  `{fila[5:0], columna[6:0]}` = fila·128 + columna (verificado en el RTL de la IP:
+  `cur_char_position = {y[8:3], x[9:3]}`).
+* `vga_fifo_0`: FIFO de doble reloj; el Character Buffer produce píxeles con `clk_50` y el
+  controlador los consume a 25 MHz.
+* `vga_ctrl_0`: sincronía HS/VS/BLANK y reloj del DAC para 640×480.
+* Software: `sw/niosv/src/pantalla.c` (copia en RAM + envío incremental de diferencias),
+  `ui.c` (diseño de la pantalla), prueba aislada `sw/niosv/hw_tests/vga`. Vista previa de la
+  pantalla: `docs/verifica/pantalla_ejemplo.txt`.
+* Pines: tabla del DE1-SoC Computer de FPGAcademy (`VGA_R/G/B[7:0]`, `VGA_CLK`, `VGA_HS`,
+  `VGA_VS`, `VGA_BLANK_N`, `VGA_SYNC_N`), 3.3-V LVTTL, corriente mínima.
 
 ## IRQ del Nios (`cpu.platform_irq_rx`)
 

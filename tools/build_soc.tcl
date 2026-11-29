@@ -280,6 +280,68 @@ add_interface adc conduit end
 set_interface_property adc EXPORT_OF adc_0.external_interface
 
 # ----------------------------------------------------------------------
+# Pantalla VGA (T2.7): texto de 80 x 60 caracteres en un monitor 640x480
+# (IP de video del University Program; misma cadena que el VGA_Subsystem
+# del DE1-SoC Computer de FPGAcademy, sin el buffer de pixeles).
+#
+#   Nios --Avalon-MM--> vga_char_0 --Avalon-ST--> vga_fifo_0 --> vga_ctrl_0 --> pines VGA
+#                        (clk_50)     (pixeles)    (50 -> 25 MHz)  (25 MHz)
+#
+# * vga_char_0 (Character Buffer for VGA Display): guarda 80x60 codigos
+#   ASCII de 7 bits en M10K (1 byte por caracter; direccion = fila*128 +
+#   columna) y los convierte en pixeles con una ROM de fuente de 8x8. Saca
+#   un flujo de pixeles RGB de 30 bits (10 bits por color).
+#   Registro de control (+0): bit 16 = borrar pantalla (se pone solo en 0
+#   al terminar; al salir de reset ya arranca borrando).
+# * vga_fifo_0 (Dual-Clock FIFO): cruza el flujo del dominio de 50 MHz al
+#   reloj de pixel de 25 MHz.
+# * vga_ctrl_0 (VGA Controller): genera HS, VS, BLANK y el reloj del DAC
+#   ADV7123 de la tarjeta; pide un pixel por ciclo de 25 MHz.
+# * video_pll_0: PLL de video del UP; de 50 MHz saca el reloj de pixel de
+#   25 MHz (640x480 a ~60 Hz) y un reset que dura hasta que el PLL enganche.
+# ----------------------------------------------------------------------
+add_instance video_pll_0 altera_up_avalon_video_pll
+set_instance_parameter_value video_pll_0 gui_refclk      50.0
+set_instance_parameter_value video_pll_0 video_in_clk_en false
+set_instance_parameter_value video_pll_0 vga_clk_en      true
+set_instance_parameter_value video_pll_0 lcd_clk_en      false
+set_instance_parameter_value video_pll_0 gui_resolution  {VGA 640x480}
+add_connection clk_50.clk       video_pll_0.ref_clk
+add_connection clk_50.clk_reset video_pll_0.ref_reset
+
+add_instance vga_char_0 altera_up_avalon_video_character_buffer_with_dma
+set_instance_parameter_value vga_char_0 vga_device          {On-board VGA DAC}
+set_instance_parameter_value vga_char_0 enable_transparency false
+set_instance_parameter_value vga_char_0 color_bits          {1-bit}
+set_instance_parameter_value vga_char_0 resolution          {80 x 60}
+add_connection clk_50.clk       vga_char_0.clk
+add_connection clk_50.clk_reset vga_char_0.reset
+add_connection cpu.data_manager vga_char_0.avalon_char_buffer_slave
+add_connection cpu.data_manager vga_char_0.avalon_char_control_slave
+set_connection_parameter_value cpu.data_manager/vga_char_0.avalon_char_buffer_slave  baseAddress 0x00050000
+set_connection_parameter_value cpu.data_manager/vga_char_0.avalon_char_control_slave baseAddress 0x00030300
+
+add_instance vga_fifo_0 altera_up_avalon_video_dual_clock_buffer
+set_instance_parameter_value vga_fifo_0 color_bits   10
+set_instance_parameter_value vga_fifo_0 color_planes 3
+add_connection clk_50.clk                 vga_fifo_0.clock_stream_in
+add_connection clk_50.clk_reset           vga_fifo_0.reset_stream_in
+add_connection video_pll_0.vga_clk        vga_fifo_0.clock_stream_out
+add_connection video_pll_0.reset_source   vga_fifo_0.reset_stream_out
+add_connection vga_char_0.avalon_char_source vga_fifo_0.avalon_dc_buffer_sink
+
+add_instance vga_ctrl_0 altera_up_avalon_video_vga_controller
+set_instance_parameter_value vga_ctrl_0 board          {DE1-SoC}
+set_instance_parameter_value vga_ctrl_0 device         {VGA Connector}
+set_instance_parameter_value vga_ctrl_0 resolution     {VGA 640x480}
+set_instance_parameter_value vga_ctrl_0 underflow_flag false
+add_connection video_pll_0.vga_clk      vga_ctrl_0.clk
+add_connection video_pll_0.reset_source vga_ctrl_0.reset
+add_connection vga_fifo_0.avalon_dc_buffer_source vga_ctrl_0.avalon_vga_sink
+add_interface vga conduit end
+set_interface_property vga EXPORT_OF vga_ctrl_0.external_interface
+
+# ----------------------------------------------------------------------
 # Fase 3b (TEMPORAL): ROM de audio de prueba, 128 KiB
 # Guarda un fragmento real de una cancion (8 kHz mono 16 bits, ~8 s)
 # para probar la cadena Nios -> IP de Audio -> WM8731 con musica antes de

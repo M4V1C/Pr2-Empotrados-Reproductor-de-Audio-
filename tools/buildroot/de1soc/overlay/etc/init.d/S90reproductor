@@ -1,0 +1,41 @@
+#!/bin/sh
+# Arranque del reproductor del HPS (Proyecto II). Monta la particion FAT de la microSD
+# (p1, la misma que Windows ve al conectar la tarjeta) en /mnt/sd y lanza
+# /usr/bin/reproductor en segundo plano. Las canciones van en la carpeta "musica" de la SD.
+# Registro: /var/log/reproductor.log y la consola serie.
+
+LOG=/var/log/reproductor.log
+
+case "$1" in
+  start)
+    # el driver MMC sondea de forma asincrona: espera hasta 5 s por la particion
+    n=0
+    while [ ! -b /dev/mmcblk0p1 ] && [ "$n" -lt 50 ]; do
+        sleep 0.1
+        n=$((n + 1))
+    done
+    mkdir -p /mnt/sd
+    if ! mount -t vfat -o rw,iocharset=iso8859-1 /dev/mmcblk0p1 /mnt/sd 2>/dev/null; then
+        mount -t vfat /dev/mmcblk0p1 /mnt/sd || echo "S90reproductor: no se pudo montar /dev/mmcblk0p1"
+    fi
+    echo "Iniciando el reproductor (registro en $LOG)"
+    start-stop-daemon -S -b -m -p /var/run/reproductor.pid \
+        -x /bin/sh -- -c "/usr/bin/reproductor 2>&1 | tee $LOG > /dev/console"
+    ;;
+  stop)
+    start-stop-daemon -K -p /var/run/reproductor.pid
+    killall reproductor 2>/dev/null
+    sync
+    umount /mnt/sd 2>/dev/null
+    ;;
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  *)
+    echo "Uso: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac
+exit 0

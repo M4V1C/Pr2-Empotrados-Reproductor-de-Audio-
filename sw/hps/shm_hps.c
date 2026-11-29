@@ -3,6 +3,7 @@
 #include "shm_hps.h"
 
 #include <fcntl.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
@@ -39,12 +40,15 @@ void shm_hps_init(shm_hps_t *s, volatile uint32_t *base)
 
     s->base = base;
     s->seq = 0;
+    s->meta_seq = 0;
     s->timeout_ms = 100;
 
     shm_wr(base, SHM_OFF_MAGIC, 0); /* el Nios deja de atender mientras se reinicia */
     SHM_BARRIER();
     usleep(2000);
     for (off = 4; off < SHM_CTRL_BYTES; off += 4)
+        shm_wr(base, off, 0);
+    for (off = SHM_META_OFFSET; off < SHM_META_END; off += 4) /* sin metadatos (META_SEQ = 0) */
         shm_wr(base, off, 0);
     shm_wr(base, SHM_OFF_VERSION, SHM_VERSION);
     SHM_BARRIER();
@@ -131,4 +135,53 @@ int shm_hps_event_pop(shm_hps_t *s, uint32_t *evt)
     SHM_BARRIER();
     shm_wr(b, SHM_OFF_EVT_RD, rd + 1u);
     return 1;
+}
+
+/* Escribe una cadena en la RAM compartida, palabra por palabra (nunca memcpy sobre memoria de
+ * dispositivo). Si no cabe, se corta antes de un byte de continuacion UTF-8 (10xxxxxx) para no
+ * dejar un caracter a medias. */
+static void escribir_cadena(volatile uint32_t *b, uint32_t off, const char *str)
+{
+    unsigned char tmp[SHM_META_STR];
+    size_t n = 0, i;
+
+    memset(tmp, 0, sizeof tmp);
+    if (str) {
+        n = strlen(str);
+        if (n > SHM_META_STR - 1u) {
+            n = SHM_META_STR - 1u;
+            while (n > 0 && ((unsigned char)str[n] & 0xC0u) == 0x80u)
+                n--; /* str[n] seria continuacion: el caracter empezo antes */
+        }
+        memcpy(tmp, str, n);
+    }
+    for (i = 0; i < SHM_META_STR; i += 4)
+        shm_wr(b, off + (uint32_t)i,
+               (uint32_t)tmp[i] | ((uint32_t)tmp[i + 1] << 8) | ((uint32_t)tmp[i + 2] << 16) |
+               ((uint32_t)tmp[i + 3] << 24));
+}
+
+void shm_hps_set_meta(shm_hps_t *s, const shm_hps_meta_t *m)
+{
+    volatile uint32_t *b = s->base;
+    uint32_t seq = s->meta_seq + 1u; /* impar: "escribiendo" */
+
+    shm_wr(b, SHM_OFF_META_SEQ, seq);
+    SHM_BARRIER();
+    shm_wr(b, SHM_OFF_META_TRACK, m->track);
+    shm_wr(b, SHM_OFF_META_COUNT, m->count);
+    shm_wr(b, SHM_OFF_META_FS, m->fs);
+    shm_wr(b, SHM_OFF_META_DUR_MS, m->dur_ms);
+    shm_wr(b, SHM_OFF_META_CHANNELS, m->channels);
+    shm_wr(b, SHM_OFF_META_PSTATE, m->pstate);
+    escribir_cadena(b, SHM_OFF_META_TITLE, m->title);
+    escribir_cadena(b, SHM_OFF_META_ARTIST, m->artist);
+    escribir_cadena(b, SHM_OFF_META_ALBUM, m->album);
+    escribir_cadena(b, SHM_OFF_META_FILE, m->file);
+    SHM_BARRIER();
+    seq++;                           /* par: listo */
+    if (seq == 0u)
+        seq = 2u;                    /* 0 se reserva para "sin metadatos" */
+    shm_wr(b, SHM_OFF_META_SEQ, seq);
+    s->meta_seq = seq;
 }

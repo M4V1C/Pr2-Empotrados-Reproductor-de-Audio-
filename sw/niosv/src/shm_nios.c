@@ -1,8 +1,9 @@
 #include "shm_nios.h"
 
+/* Las del enunciado (8, 16 y 44,1 kHz) y las nativas del codec con MCLK de 12,288 MHz. */
 static int fs_valida(uint32_t fs)
 {
-    return fs == 8000u || fs == 16000u || fs == 44100u;
+    return fs == 8000u || fs == 16000u || fs == 44100u || fs == 32000u || fs == 48000u;
 }
 
 /* Descarta lo que haya en el buffer: el Nios solo mueve SU puntero (RD) hasta el de escritura.
@@ -21,6 +22,7 @@ static void arrancar_limpio(shm_nios_t *n)
     int reinicio_solo = shm_rd(b, SHM_OFF_NIOS_MAGIC) == SHM_MAGIC;
 
     n->total_frames = 0;
+    n->meta_seq = 0; /* el HPS se reinicio: su META_SEQ vuelve a empezar desde 0 */
     shm_wr(b, SHM_OFF_STATE, SHM_ST_IDLE);
     shm_wr(b, SHM_OFF_PLAYED, 0);
     shm_wr(b, SHM_OFF_UNDERRUN, 0);
@@ -37,6 +39,7 @@ void shm_nios_init(shm_nios_t *n, volatile uint32_t *base, const shm_nios_hooks_
     n->base = base;
     n->total_frames = 0;
     n->ready = 0;
+    n->meta_seq = 0;
     n->hooks.on_load = 0;
     n->hooks.on_play = 0;
     n->hooks.on_pause = 0;
@@ -171,5 +174,50 @@ int shm_nios_push_event(shm_nios_t *n, uint32_t code, uint32_t arg)
     shm_wr(b, SHM_OFF_EVT_BASE + ((wr & SHM_EVT_MASK) << 2), SHM_EVT(code, arg));
     SHM_BARRIER();
     shm_wr(b, SHM_OFF_EVT_WR, wr + 1u);
+    return 1;
+}
+
+/* Copia una cadena de la RAM compartida palabra por palabra (los puentes y la RAM se acceden
+ * siempre con palabras de 32 bits). Garantiza el NUL final aunque el HPS no lo haya puesto. */
+static void copiar_cadena(volatile uint32_t *b, uint32_t off, char *dst)
+{
+    uint32_t i, k;
+
+    for (i = 0; i < SHM_META_STR; i += 4u) {
+        uint32_t w = shm_rd(b, off + i);
+        for (k = 0; k < 4u; k++) {
+            dst[i + k] = (char)(w & 0xFFu);
+            w >>= 8;
+        }
+    }
+    dst[SHM_META_STR - 1u] = '\0';
+}
+
+int shm_nios_meta(shm_nios_t *n, shm_nios_meta_t *m)
+{
+    volatile uint32_t *b = n->base;
+    uint32_t s1, s2;
+
+    if (!n->ready || shm_rd(b, SHM_OFF_MAGIC) != SHM_MAGIC)
+        return 0; /* protocolo sin iniciar: shm_nios_service todavia no vio al HPS */
+    s1 = shm_rd(b, SHM_OFF_META_SEQ);
+    if (s1 == 0u || (s1 & 1u) || s1 == n->meta_seq)
+        return 0; /* sin metadatos, escritura en curso, o nada nuevo */
+    SHM_BARRIER(); /* leer SEQ antes que los campos */
+    m->track = shm_rd(b, SHM_OFF_META_TRACK);
+    m->count = shm_rd(b, SHM_OFF_META_COUNT);
+    m->fs = shm_rd(b, SHM_OFF_META_FS);
+    m->dur_ms = shm_rd(b, SHM_OFF_META_DUR_MS);
+    m->channels = shm_rd(b, SHM_OFF_META_CHANNELS);
+    m->pstate = shm_rd(b, SHM_OFF_META_PSTATE);
+    copiar_cadena(b, SHM_OFF_META_TITLE, m->title);
+    copiar_cadena(b, SHM_OFF_META_ARTIST, m->artist);
+    copiar_cadena(b, SHM_OFF_META_ALBUM, m->album);
+    copiar_cadena(b, SHM_OFF_META_FILE, m->file);
+    SHM_BARRIER(); /* leer los campos antes de volver a leer SEQ */
+    s2 = shm_rd(b, SHM_OFF_META_SEQ);
+    if (s2 != s1)
+        return 0; /* el HPS escribio en medio de la copia: se reintenta despues */
+    n->meta_seq = s1;
     return 1;
 }

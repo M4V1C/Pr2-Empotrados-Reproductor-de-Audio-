@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 #define SHM_MAGIC      0x41505232u /* "APR2" */
-#define SHM_VERSION    1u
+#define SHM_VERSION    2u /* 2: bloque de metadatos (0x0100) */
 #define SHM_SIZE_BYTES 0x10000u    /* 64 KiB */
 
 /* ---- bloque de control (0x0000-0x00FF) ---- */
@@ -56,6 +56,40 @@ enum {
     SHM_EVT_BTN_PREV = 4
 };
 
+/* ---- metadatos de la cancion (0x0100-0x02FF), escritor: HPS ----
+ * Para la pantalla (VGA) que maneja el Nios. Las cadenas son ASCII o UTF-8, terminadas en NUL,
+ * de hasta SHM_META_STR - 1 bytes, y se escriben palabra por palabra (32 bits, little-endian en
+ * ARM y en RISC-V: el byte 0 de la cadena es el bit [7:0] de la primera palabra).
+ *
+ * Coherencia sin cerrojos ("seqlock" de un solo escritor):
+ *   HPS:  META_SEQ = impar -> barrera -> escribe los campos -> barrera -> META_SEQ = par (+1)
+ *   Nios: s1 = META_SEQ; si es impar, reintentar luego. Copiar los campos. Barrera.
+ *         s2 = META_SEQ; si s2 != s1 la copia pudo mezclar dos canciones: reintentar luego.
+ * META_SEQ = 0 significa "sin metadatos todavia". */
+#define SHM_META_OFFSET   0x0100u
+#define SHM_OFF_META_SEQ  0x0100u /* HPS: ver arriba */
+#define SHM_OFF_META_TRACK 0x0104u /* HPS: numero de cancion seleccionada (1..N) */
+#define SHM_OFF_META_COUNT 0x0108u /* HPS: total de canciones en la lista */
+#define SHM_OFF_META_FS    0x010Cu /* HPS: frecuencia de muestreo del archivo (Hz) */
+#define SHM_OFF_META_DUR_MS 0x0110u /* HPS: duracion en milisegundos */
+#define SHM_OFF_META_CHANNELS 0x0114u /* HPS: 1 = mono, 2 = estereo (en el archivo) */
+#define SHM_OFF_META_PSTATE 0x0118u /* HPS: estado del reproductor del HPS (SHM_PST_*) */
+#define SHM_META_STR      64u     /* bytes por cadena, con el NUL */
+#define SHM_OFF_META_TITLE  0x0120u
+#define SHM_OFF_META_ARTIST 0x0160u
+#define SHM_OFF_META_ALBUM  0x01A0u
+#define SHM_OFF_META_FILE   0x01E0u /* nombre del archivo (sin la carpeta) */
+#define SHM_META_END        0x0220u
+
+/* Estado del reproductor del HPS (META_PSTATE): la pantalla distingue "detenido con una
+ * cancion seleccionada" de "sin lista". */
+enum {
+    SHM_PST_STOPPED = 0,
+    SHM_PST_PLAYING = 1,
+    SHM_PST_PAUSED = 2,
+    SHM_PST_EMPTY = 3 /* no hay canciones en la SD */
+};
+
 /* ---- buffer circular de tramas (0x8000-0xFFFF) ---- */
 #define SHM_RING_OFFSET 0x8000u
 #define SHM_RING_WORDS  8192u /* potencia de 2 */
@@ -64,7 +98,8 @@ enum {
 
 /* ---- comandos (HPS -> Nios) ---- */
 enum {
-    SHM_CMD_LOAD = 1, /* ARG0 = fs (8000/16000/44100), ARG1 = total de tramas, ARG2 = n.o de cancion */
+    SHM_CMD_LOAD = 1, /* ARG0 = fs (8000/16000/44100; tambien 32000/48000), ARG1 = total de tramas,
+                       * ARG2 = n.o de cancion */
     SHM_CMD_PLAY = 2,
     SHM_CMD_PAUSE = 3,
     SHM_CMD_STOP = 4
