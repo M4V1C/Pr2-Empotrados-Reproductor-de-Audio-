@@ -21,7 +21,7 @@
 
 \title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
 \author{P2 — Integración del SoC}
-\date{Última actualización: 28 de noviembre de 2026 (fase 3)}
+\date{Última actualización: 28 de noviembre de 2026 (fase 5a)}
 
 \begin{document}
 \maketitle
@@ -45,10 +45,12 @@ Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
   & \num{2279} (7\,\%) & \num{3113} & \num{1051648} (26\,\%) & 132 (33\,\%) & 0 & 15 \\
 2a — + \texttt{audio\_dsp} (FIR, ganancia, MM:SS, HEX0--5) & \texttt{d9de6b0}
   & \num{3294} (10\,\%) & \num{5228} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 57 \\
-2b — + PIO KEY (IRQ), SW, LEDR & por hacer
+2b — + PIO KEY (IRQ), SW, LEDR & \texttt{339b93a}
   & \num{3437} (11\,\%) & \num{5376} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 67 \\
-3 — + audio (PLL, IP de Audio, A/V Config) & por hacer
+3 — + audio (PLL, IP de Audio, A/V Config) & \texttt{346379a}
   & \num{3700} (12\,\%) & \num{5813} & \num{1056256} (26\,\%) & 135 (34\,\%) & 3 & 73 \\
+5a — + HPS (DDR3, h2f\_lw), \texttt{shm\_ram} 64 KiB doble puerto & por hacer
+  & \num{4033} (13\,\%) & \num{6399} & \num{1580544} (39\,\%) & 199 (50\,\%) & 3 & 201 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
@@ -71,6 +73,9 @@ Fase & Reloj & Setup slack & Hold slack & Fmax & Modelo peor caso \\
 2b & \texttt{altera\_reserved\_tck} & \SI{11.340}{\nano\second} & \SI{0.324}{\nano\second} & \SI{93.87}{\mega\hertz} & Slow 1100mV 85C \\
 3 & \texttt{CLOCK\_50}            & \SI{8.377}{\nano\second}  & \SI{0.229}{\nano\second} & \SI{86.04}{\mega\hertz} & Slow 1100mV 85C \\
 3 & \texttt{altera\_reserved\_tck} & \SI{11.733}{\nano\second} & \SI{0.348}{\nano\second} & \SI{101.35}{\mega\hertz} & Slow 1100mV 85C \\
+5a & \texttt{CLOCK\_50}            & \SI{6.419}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{73.63}{\mega\hertz} & Slow 1100mV 85C \\
+5a & \texttt{altera\_reserved\_tck} & \SI{9.919}{\nano\second}  & \SI{0.447}{\nano\second} & \SI{74.10}{\mega\hertz} & Slow 1100mV 85C \\
+5a & \texttt{afi\_clk\_write\_clk} (DDR3, 400 MHz) & \SI{1.730}{\nano\second} & \SI{0.143}{\nano\second} & --- & Slow 1100mV 85C \\
 \bottomrule
 \end{tabular}
 \caption{Slack positivo $\Rightarrow$ el diseño cumple. Fmax es la frecuencia

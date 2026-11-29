@@ -119,3 +119,6 @@ docs/metricas/*.aux
 docs/metricas/*.log
 docs/metricas/*.out
 docs/metricas/*.pdf
+
+# Resumen de timing de la DDR3 que regenera cada compilacion
+hw/quartus/hps_sdram_p0_summary.csv

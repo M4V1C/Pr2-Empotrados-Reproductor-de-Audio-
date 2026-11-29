@@ -11,6 +11,7 @@
 # Fase 2a: audio_dsp (modulo propio de P1: FIR, ganancia, MM:SS y 7 segmentos).
 # Fase 2b: PIO de KEY (IRQ por flanco), SW y LEDR.
 # Fase 3: audio (WM8731): reloj de audio, IP de Audio y Audio/Video Config.
+# Fase 5: HPS (ARM) + RAM compartida de doble puerto (puente ligero).
 # Las fases siguientes agregan bloques al final, SIN mover las bases ya
 # asignadas (ver docs/hardware.md), para que system.h no cambie.
 # =====================================================================
@@ -207,5 +208,46 @@ add_connection cpu.data_manager av_config_0.avalon_av_config_slave
 set_connection_parameter_value cpu.data_manager/av_config_0.avalon_av_config_slave baseAddress 0x00030110
 add_interface av_config conduit end
 set_interface_property av_config EXPORT_OF av_config_0.external_interface
+
+# ---------------------------------------------------------------------
+# Fase 5: HPS (Cortex-A9 + DDR3 + SD + UART) y RAM compartida HPS <-> Nios
+# ---------------------------------------------------------------------
+# El HPS es un bloque duro del chip: Platform Designer solo lo configura
+# (DDR3, pines de sus perifericos, puentes hacia la FPGA). Sus parametros
+# para la DE1-SoC estan en tools/hps_de1soc.tcl.
+add_instance hps_0 altera_hps
+# qsys-script no informa la ruta del script ([info script] devuelve "."),
+# asi que se busca el archivo relativo a la carpeta de trabajo, que los
+# scripts build-hw fijan en hw/quartus.
+source ../../tools/hps_de1soc.tcl
+
+add_interface memory conduit end
+set_interface_property memory EXPORT_OF hps_0.memory
+add_interface hps_io conduit end
+set_interface_property hps_io EXPORT_OF hps_0.hps_io
+
+# Relojes de los puertos AXI HPS<->FPGA: el reloj del sistema (50 MHz)
+foreach c {h2f_axi_clock f2h_axi_clock h2f_lw_axi_clock} {
+    add_connection clk_50.clk hps_0.$c
+}
+
+# RAM compartida: 64 KiB de doble puerto, un solo reloj.
+#   s1 -> Nios (data_manager) en 0x0002_0000          -> SHM_RAM_BASE
+#   s2 -> HPS por el puente LIGERO (h2f_lw) en 0x0000  -> 0xFF20_0000 en el ARM
+# Cada puerto tiene su propio camino a los M10K: el Nios y el ARM acceden
+# a la vez sin arbitraje (contrato: sw/common/shm_protocol.h).
+add_instance shm_ram altera_avalon_onchip_memory2
+set_instance_parameter_value shm_ram memorySize          65536
+set_instance_parameter_value shm_ram dataWidth           32
+set_instance_parameter_value shm_ram dualPort            1
+set_instance_parameter_value shm_ram singleClockOperation 1
+set_instance_parameter_value shm_ram writable            1
+set_instance_parameter_value shm_ram initMemContent      0
+add_connection clk_50.clk       shm_ram.clk1
+add_connection clk_50.clk_reset shm_ram.reset1
+add_connection cpu.data_manager          shm_ram.s1
+add_connection hps_0.h2f_lw_axi_master   shm_ram.s2
+set_connection_parameter_value cpu.data_manager/shm_ram.s1        baseAddress 0x00020000
+set_connection_parameter_value hps_0.h2f_lw_axi_master/shm_ram.s2 baseAddress 0x00000000
 
 save_system soc_system.qsys

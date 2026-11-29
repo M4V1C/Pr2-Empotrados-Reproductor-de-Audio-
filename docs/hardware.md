@@ -11,7 +11,7 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | Bloque | Base | Fin | Tamaño | Fase | Estado |
 |---|---|---|---|---|---|
 | `nios_ram.s1` (código, datos, pila; arranque) | 0x0000_0000 | 0x0001_FFFF | 128 KiB | 1 | hecho |
-| RAM compartida `shm_ram.s1` | 0x0002_0000 | 0x0002_FFFF | 64 KiB | 5 | reservado |
+| RAM compartida `shm_ram.s1` (el `s2` la ve el ARM en 0xFF20_0000) | 0x0002_0000 | 0x0002_FFFF | 64 KiB | 5 | hecho |
 | `jtag_uart` | 0x0003_0000 | 0x0003_0007 | 8 B | 1 | hecho |
 | `cpu.timer_sw_agent` (mtime/mtimecmp) | 0x0003_0040 | 0x0003_007F | 64 B | 1 | hecho |
 | `pio_key` (KEY[3:0], flanco de bajada, IRQ 1) | 0x0003_0080 | 0x0003_008F | 16 B | 2b | hecho |
