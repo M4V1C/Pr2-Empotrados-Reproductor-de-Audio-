@@ -15,8 +15,10 @@ case "$1" in
         n=$((n + 1))
     done
     mkdir -p /mnt/sd
-    if ! mount -t vfat -o rw,iocharset=iso8859-1 /dev/mmcblk0p1 /mnt/sd 2>/dev/null; then
-        mount -t vfat /dev/mmcblk0p1 /mnt/sd || echo "S90reproductor: no se pudo montar /dev/mmcblk0p1"
+    # Solo lectura: el reproductor nunca escribe en la SD, y asi apagar la placa sin "umount"
+    # no deja la FAT marcada como sucia ("Volume was not properly unmounted").
+    if ! mount -t vfat -o ro,iocharset=iso8859-1 /dev/mmcblk0p1 /mnt/sd 2>/dev/null; then
+        mount -t vfat -o ro /dev/mmcblk0p1 /mnt/sd || echo "S90reproductor: no se pudo montar /dev/mmcblk0p1"
     fi
     echo "Iniciando el reproductor (registro en $LOG)"
     start-stop-daemon -S -b -m -p /var/run/reproductor.pid \

@@ -1,0 +1,15 @@
+# Fragmento de configuracion de U-Boot (se aplica sobre socfpga_de1_soc_defconfig).
+#
+# socfpga_de1_soc_defconfig trae "# CONFIG_USE_BOOTCOMMAND is not set": bootcmd queda vacio y
+# U-Boot se detiene en el prompt "=>" en vez de arrancar Linux. Con esto ejecuta el "distro
+# boot", que busca /extlinux/extlinux.conf en la particion FAT y arranca el kernel.
+#
+# "bridge enable" va antes: saca del reset los puentes HPS<->FPGA y escribe el remap del L3
+# (NIC-301) para que el puente ligero aparezca en 0xFF200000. Se puede hacer aunque la FPGA aun
+# no este configurada (solo escribe registros del HPS; nadie accede al puente todavia). Medido
+# en la DE1-SoC: ese mismo registro escrito desde Linux congela el HPS, por eso le toca a U-Boot.
+CONFIG_USE_BOOTCOMMAND=y
+CONFIG_BOOTCOMMAND="bridge enable; run distro_bootcmd"
+# 1 s para poder interrumpir con una tecla (depuracion) sin gastar el presupuesto de
+# arranque del enunciado (operativo en menos de 10 s).
+CONFIG_BOOTDELAY=1

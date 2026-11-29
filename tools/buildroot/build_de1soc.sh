@@ -34,7 +34,7 @@ fi
 # Archivos de la placa dentro del arbol de Buildroot
 B=$BR_DIR/board/pr2_de1soc
 rm -rf "$B"; mkdir -p "$B/overlay/usr/bin"
-cp "$HERE/de1soc/genimage.cfg" "$B/"
+cp "$HERE/de1soc/genimage.cfg" "$HERE/de1soc/uboot.fragment" "$B/"
 cp -r "$HERE/de1soc/overlay/." "$B/overlay/"
 cp "$HERE/de1soc/pr2_de1soc_defconfig" "$BR_DIR/configs/"
 # extlinux.conf va a la particion FAT (genimage la toma de output/images)
@@ -50,6 +50,8 @@ TXT
 
 cd "$BR_DIR"
 make pr2_de1soc_defconfig
+# Si U-Boot ya estaba compilado, aplicar de nuevo la configuracion (fragmento incluido).
+if [ -d output/build/uboot-2024.07 ]; then make uboot-reconfigure; fi
 make -j"$(nproc)" 2>&1 | tee "$WORK/build.log"
 
 # Programa del HPS (sw/hps + sw/storage) con el compilador cruzado que Buildroot acaba de
