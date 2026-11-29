@@ -8,6 +8,7 @@
 // Fase 2a: displays HEX0..HEX5 desde audio_dsp.
 // Fase 2b: KEY, SW y LEDR[7:0] a traves de PIO del Nios.
 // Fase 3: codec de audio WM8731 (MCLK, I2S de salida e I2C).
+// Fase 4: ADC LTC2308 por SPI (potenciometro de volumen).
 // Fase 5: HPS (DDR3 y perifericos del ARM) y RAM compartida.
 // =====================================================================
 module de1_soc_top (
@@ -30,6 +31,11 @@ module de1_soc_top (
     output wire        AUD_DACDAT,    // datos serie hacia el DAC
     output wire        FPGA_I2C_SCLK, // I2C de configuracion del codec
     inout  wire        FPGA_I2C_SDAT,
+    // ADC LTC2308 (fase 4), interfaz SPI. El conector J15 lleva sus 8 entradas.
+    output wire        ADC_CS_N,      // CONVST en el LTC2308
+    output wire        ADC_DIN,       // FPGA -> ADC (canal y modo)
+    input  wire        ADC_DOUT,      // ADC -> FPGA (resultado de 12 bits)
+    output wire        ADC_SCLK,
     // HPS (fase 5): DDR3 y E/S de los perifericos del ARM (pines dedicados).
     // Lista tomada del DE1-SoC Computer de FPGAcademy.
     output wire [14:0]   HPS_DDR3_ADDR,
@@ -134,6 +140,10 @@ module de1_soc_top (
         .audio_BCLK         (AUD_BCLK),
         .audio_DACLRCK      (AUD_DACLRCK),
         .audio_DACDAT       (AUD_DACDAT),
+        .adc_sclk           (ADC_SCLK),
+        .adc_cs_n           (ADC_CS_N),
+        .adc_dout           (ADC_DOUT),
+        .adc_din            (ADC_DIN),
         .av_config_SCLK     (FPGA_I2C_SCLK),
         .av_config_SDAT     (FPGA_I2C_SDAT),
         // Fase 5: HPS

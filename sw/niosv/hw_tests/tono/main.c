@@ -17,7 +17,7 @@
 #include "../../src/audio.h"
 #include "../../src/seno256.h"
 
-static const uint32_t FS_LISTA[] = { 8000, 32000, 44100, 48000 };
+static const uint32_t FS_LISTA[] = { 8000, 32000, 48000 };   /* 44,1 kHz: ver audio.h */
 #define N_FS (sizeof FS_LISTA / sizeof FS_LISTA[0])
 
 int main(void)
@@ -32,7 +32,7 @@ int main(void)
 
     uint32_t vol = 0x50u;             /* -41 dB: empezar bajo */
     codec_volumen(vol);
-    uint32_t i_fs = 3;                /* 48 kHz */
+    uint32_t i_fs = 2;                /* 48 kHz */
     uint32_t fs = codec_fs(FS_LISTA[i_fs]);
     audio_vaciar_fifo();
 

@@ -29,3 +29,10 @@ set_false_path -to   [get_ports {HEX*}]
 set_false_path -from [get_ports {AUD_BCLK AUD_DACLRCK}]
 set_false_path -to   [get_ports {AUD_XCK AUD_DACDAT FPGA_I2C_SCLK FPGA_I2C_SDAT}]
 set_false_path -from [get_ports {FPGA_I2C_SDAT}]
+
+# ADC LTC2308 (fase 4): SCLK de 12,5 MHz lo genera la propia IP dividiendo
+# CLOCK_50 (4 ciclos por bit), y la IP muestrea DOUT varios ciclos despues
+# del flanco de SCLK. Las relaciones son de varios periodos de CLOCK_50, no
+# de uno: se excluyen del analisis como las demas E/S lentas.
+set_false_path -to   [get_ports {ADC_SCLK ADC_CS_N ADC_DIN}]
+set_false_path -from [get_ports {ADC_DOUT}]

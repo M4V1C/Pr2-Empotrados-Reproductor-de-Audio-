@@ -160,14 +160,22 @@ set_interface_property ledr EXPORT_OF pio_ledr.external_connection
 # ---------------------------------------------------------------------
 # Fase 3: audio (IP del University Program, ip/altera/university_program)
 #
-# Reloj maestro del codec (MCLK = AUD_XCK): 12,000 MHz -> el WM8731 en
-# "modo USB" genera 8, 32, 44,1 (44,118) y 48 kHz con UN solo reloj,
-# cambiando su registro R8 en tiempo de ejecucion. Ningun modo del
-# WM8731 da 16 kHz: esas canciones se reproducen a 32 kHz (x2).
+# Reloj maestro del codec (MCLK = AUD_XCK): 12,288 MHz = 256 x 48 kHz, con
+# el WM8731 en modo NORMAL: 8, 32 y 48 kHz exactos, cambiando R8 en tiempo
+# de ejecucion. 16 kHz no existe en el WM8731 (se reproduce a 32 kHz, x2) y
+# 44,1 kHz necesita otro MCLK (11,2896 MHz): esas canciones las remuestrea
+# el HPS a 48 kHz.
+# Historia: en la fase 3 se uso 12,000 MHz en modo USB (cubria 44,1 kHz).
+# En ese modo BCLK = MCLK = 12 MHz, y la IP de audio, que MUESTREA BCLK con
+# clk_50 (sincronizador + detector de flanco + registro de salida, ~40-60 ns
+# de retardo), no alcanza a poner cada bit antes del flanco en que el codec
+# lo lee (41,7 ns): bits corridos y musica distorsionada (prueba de la fase
+# 3b/4 con SW7). En modo normal BCLK = MCLK/4 = 3,072 MHz: 163 ns por medio
+# periodo, margen de sobra.
 # ---------------------------------------------------------------------
 add_instance audio_pll_0 altera_up_avalon_audio_pll
 set_instance_parameter_value audio_pll_0 gui_refclk     50.0
-set_instance_parameter_value audio_pll_0 audio_clk_freq 12.0
+set_instance_parameter_value audio_pll_0 audio_clk_freq 12.288
 add_connection clk_50.clk       audio_pll_0.ref_clk
 add_connection clk_50.clk_reset audio_pll_0.ref_reset
 add_interface audio_clk clock source
@@ -249,5 +257,51 @@ add_connection cpu.data_manager          shm_ram.s1
 add_connection hps_0.h2f_lw_axi_master   shm_ram.s2
 set_connection_parameter_value cpu.data_manager/shm_ram.s1        baseAddress 0x00020000
 set_connection_parameter_value hps_0.h2f_lw_axi_master/shm_ram.s2 baseAddress 0x00000000
+
+# ----------------------------------------------------------------------
+# Fase 4: ADC Controller (potenciometro de volumen)
+# La DE1-SoC rev. F trae un LTC2308 (8 canales, 12 bits, 0..4,096 V) en
+# lugar del AD7928 de las revisiones A-E; la misma IP maneja ambos.
+# Registros (palabras): leer [k] = canal k en [11:0] ([15] = dato nuevo
+# en modo automatico); escribir [0] = convertir los 8 canales una vez;
+# escribir [1] bit 0 = modo automatico (convierte sin parar).
+# 3 bits de direccion -> 8 palabras = 32 B: 0x30120..0x3013F.
+# ----------------------------------------------------------------------
+add_instance adc_0 altera_up_avalon_adc
+set_instance_parameter_value adc_0 board     {DE1-SoC}
+set_instance_parameter_value adc_0 board_rev {F or newer}
+set_instance_parameter_value adc_0 sclk_freq 12.5
+set_instance_parameter_value adc_0 numch_    8
+add_connection clk_50.clk       adc_0.clk
+add_connection clk_50.clk_reset adc_0.reset
+add_connection cpu.data_manager adc_0.adc_slave
+set_connection_parameter_value cpu.data_manager/adc_0.adc_slave baseAddress 0x00030120
+add_interface adc conduit end
+set_interface_property adc EXPORT_OF adc_0.external_interface
+
+# ----------------------------------------------------------------------
+# Fase 3b (TEMPORAL): ROM de audio de prueba, 128 KiB
+# Guarda un fragmento real de una cancion (8 kHz mono 16 bits, ~8 s)
+# para probar la cadena Nios -> IP de Audio -> WM8731 con musica antes de
+# tener el HPS leyendo la SD. writable 0 la convierte en ROM: Quartus la
+# llena en la compilacion con audio_rom.hex (tools/wav2hex.py).
+# Se quita del sistema final (la especificacion no admite componentes sin
+# funcion justificada): basta poner INCLUIR_AUDIO_ROM en 0.
+# ----------------------------------------------------------------------
+set INCLUIR_AUDIO_ROM 1
+if {$INCLUIR_AUDIO_ROM} {
+    add_instance audio_rom altera_avalon_onchip_memory2
+    set_instance_parameter_value audio_rom memorySize             131072
+    set_instance_parameter_value audio_rom dataWidth              32
+    set_instance_parameter_value audio_rom dualPort               0
+    set_instance_parameter_value audio_rom writable               0
+    set_instance_parameter_value audio_rom initMemContent         1
+    set_instance_parameter_value audio_rom useNonDefaultInitFile  1
+    set_instance_parameter_value audio_rom initializationFileName {audio_rom.hex}
+    add_connection clk_50.clk       audio_rom.clk1
+    add_connection clk_50.clk_reset audio_rom.reset1
+    add_connection cpu.data_manager audio_rom.s1
+    set_connection_parameter_value cpu.data_manager/audio_rom.s1 baseAddress 0x00080000
+}
 
 save_system soc_system.qsys

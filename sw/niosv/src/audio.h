@@ -19,10 +19,12 @@
  *   [3] DATA     escribir el valor (9 bits) inicia la transferencia I2C;
  *                el bus espera (waitrequest) mientras dura
  *
- * Frecuencia de muestreo: MCLK = 12,000 MHz (audio_pll_0), WM8731 en modo
- * USB. R8 = (SR << 2) | (BOSR << 1) | USB, tabla "USB mode" de la hoja de
- * datos. El WM8731 no tiene 16 kHz: se reproduce a 32 kHz repitiendo cada
- * muestra (x2).
+ * Frecuencia de muestreo: MCLK = 12,288 MHz (audio_pll_0) y WM8731 en
+ * modo NORMAL, 256 fs (BOSR = 0): R8 = SR << 2. BCLK = MCLK/4 = 3,072 MHz.
+ * No se usa el modo USB (MCLK 12 MHz): ahi BCLK = 12 MHz y la IP de audio
+ * no alcanza a seguirlo (ver tools/build_soc.tcl). 16 kHz no existe en el
+ * WM8731: se reproduce a 32 kHz repitiendo cada muestra (x2). 44,1 kHz
+ * necesitaria MCLK = 11,2896 MHz: el HPS remuestrea esas canciones a 48 kHz.
  */
 #ifndef AUDIO_H
 #define AUDIO_H
@@ -87,15 +89,15 @@ static inline void codec_escribir(uint32_t reg, uint32_t valor)
  * si fs no es soportada. */
 static inline uint32_t codec_fs(uint32_t fs)
 {
-    uint32_t r8;
+    uint32_t sr;
     switch (fs) {
-    case 8000:  r8 = (0x3u << 2) | (0u << 1) | 1u; break;   /* 8 kHz           */
-    case 16000:                                               /* -> 32 kHz, x2   */
-    case 32000: r8 = (0x6u << 2) | (0u << 1) | 1u; fs = 32000; break;
-    case 44100: r8 = (0x8u << 2) | (1u << 1) | 1u; break;   /* 44,118 kHz real */
-    case 48000: r8 = (0x0u << 2) | (0u << 1) | 1u; break;
-    default:    return 0;
+    case 8000:  sr = 0x3u; break;                    /* 8 kHz            */
+    case 16000:                                      /* -> 32 kHz, x2    */
+    case 32000: sr = 0x6u; fs = 32000; break;
+    case 48000: sr = 0x0u; break;
+    default:    return 0;                            /* 44,1: remuestrear */
     }
+    uint32_t r8 = sr << 2;                           /* BOSR = 0, USB = 0 */
     /* La hoja de datos pide desactivar la interfaz digital (R9) antes de
      * cambiar el reloj/frecuencia y reactivarla despues. */
     codec_escribir(WM_ACTIVE, 0);

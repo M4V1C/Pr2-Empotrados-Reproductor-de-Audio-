@@ -19,9 +19,10 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | `pio_ledr` (LEDR[7:0]) | 0x0003_00A0 | 0x0003_00AF | 16 B | 2b | hecho |
 | `audio_0` (FIFO L/R + I²S hacia el WM8731) | 0x0003_0100 | 0x0003_010F | 16 B | 3 | hecho |
 | `av_config_0` (I²C del WM8731) | 0x0003_0110 | 0x0003_011F | 16 B | 3 | hecho |
-| ADC (potenciómetro) | 0x0003_0120 | 0x0003_013F | 32 B | 4 | reservado |
+| `adc_0` ADC Controller (LTC2308, potenciómetro en ADC_IN0) | 0x0003_0120 | 0x0003_013F | 32 B | 4 | por probar |
 | `audio_dsp_0` (FIR, ganancia, MM:SS, 7 seg.) | 0x0003_0200 | 0x0003_02FF | 256 B | 2a | hecho |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
+| `audio_rom` (ROM de prueba, **temporal**: se quita del sistema final) | 0x0008_0000 | 0x0009_FFFF | 128 KiB | 3b | por probar |
 
 `instruction_manager` solo ve `nios_ram.s1` (en 0x0).
 
@@ -60,3 +61,26 @@ Linux (con Quartus 25.1std instalado): scripts/build-hw.sh y scripts/build-sw.sh
   reemplazan el contenido de la RAM en el `.sof` en menos de un minuto.
 - Programar: `quartus_pgm -c "DE-SoC [USB-1]" -m jtag -o "p;output_files/de1_soc.sof@2"`.
   Terminal: `juart-terminal -c 1 -d 2 -i 0`.
+
+## Conector J15 (ADC, LTC2308) — pinout verificado en la tarjeta
+
+Vista desde arriba, con el botón de encendido (SW1) arriba y la serigrafía
+"J15 / ADC CON" abajo. El pin 1 tiene el pad cuadrado (abajo a la derecha).
+
+| Columna izquierda | Columna derecha |
+|---|---|
+| 10 GND | 9 ADC_IN7 |
+| 8 ADC_IN6 | 7 ADC_IN5 |
+| 6 ADC_IN4 | 5 ADC_IN3 |
+| 4 ADC_IN2 | 3 ADC_IN1 |
+| 2 ADC_IN0 | **1 +5 V** (pad cuadrado) |
+
+Verificación (29-11): resistencia de 2 kΩ de pin 1 a pin 2 → canal 0 = 4095;
+de pin 10 a pin 2 → canal 0 ≈ 95 (≈ 0 V). **+5 V y GND están en esquinas
+opuestas**: en un primer intento se supuso pin 9 = +5 V y pin 10 = GND, y el
+cursor del potenciómetro quedó entre +5 V y GND (se calentó; no hubo daño).
+Regla: probar pines desconocidos siempre con una resistencia en serie.
+
+Potenciómetro de volumen: +5 V (pin 1) → R1 2 kΩ → pot 10k → GND (pin 10);
+cursor → ADC_IN0 (pin 2), con 100 nF a GND en la entrada del ADC.
+

@@ -21,7 +21,7 @@
 
 \title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
 \author{P2 — Integración del SoC}
-\date{Última actualización: 28 de noviembre de 2026 (fase 5a)}
+\date{Última actualización: 29 de noviembre de 2026 (fases 3b y 4)}
 
 \begin{document}
 \maketitle
@@ -49,8 +49,10 @@ Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
   & \num{3437} (11\,\%) & \num{5376} & \num{1052160} (26\,\%) & 133 (34\,\%) & 3 & 67 \\
 3 — + audio (PLL, IP de Audio, A/V Config) & \texttt{346379a}
   & \num{3700} (12\,\%) & \num{5813} & \num{1056256} (26\,\%) & 135 (34\,\%) & 3 & 73 \\
-5a — + HPS (DDR3, h2f\_lw), \texttt{shm\_ram} 64 KiB doble puerto & por hacer
+5a — + HPS (DDR3, h2f\_lw), \texttt{shm\_ram} 64 KiB doble puerto & \texttt{f5db98a}
   & \num{4033} (13\,\%) & \num{6399} & \num{1580544} (39\,\%) & 199 (50\,\%) & 3 & 201 \\
+3b/4 — + \texttt{audio\_rom} 128 KiB (temporal), ADC (8 canales), MCLK 12,288 MHz & por hacer
+  & \num{4256} (13\,\%) & \num{6801} & \num{2629120} (65\,\%) & 327 (82\,\%) & 3 & 205 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
@@ -76,11 +78,20 @@ Fase & Reloj & Setup slack & Hold slack & Fmax & Modelo peor caso \\
 5a & \texttt{CLOCK\_50}            & \SI{6.419}{\nano\second}  & \SI{0.230}{\nano\second} & \SI{73.63}{\mega\hertz} & Slow 1100mV 85C \\
 5a & \texttt{altera\_reserved\_tck} & \SI{9.919}{\nano\second}  & \SI{0.447}{\nano\second} & \SI{74.10}{\mega\hertz} & Slow 1100mV 85C \\
 5a & \texttt{afi\_clk\_write\_clk} (DDR3, 400 MHz) & \SI{1.730}{\nano\second} & \SI{0.143}{\nano\second} & --- & Slow 1100mV 85C \\
+3b/4 & \texttt{CLOCK\_50}            & \SI{7.454}{\nano\second}  & \SI{-0.066}{\nano\second} & \SI{79.71}{\mega\hertz} & Slow 1100mV 85C \\
+3b/4 & \texttt{altera\_reserved\_tck} & ---                        & ---                       & \SI{102.62}{\mega\hertz} & Slow 1100mV 85C \\
 \bottomrule
 \end{tabular}
 \caption{Slack positivo $\Rightarrow$ el diseño cumple. Fmax es la frecuencia
 máxima de la ruta más lenta: $1/(20 - 8.528)\,\text{ns} \approx \SI{87.2}{\mega\hertz}$.}
 \end{table}
+
+
+\paragraph{Pendiente (fases 3b/4).} Violación de hold de \SI{-0.066}{\nano\second}
+en \texttt{CLOCK\_50} (modelos \emph{Slow} 85C y 0C). Se identifica el camino con
+\texttt{quartus\_sta -t tools/report\_hold.tcl}. La tarjeta funciona, pero el diseño
+final debe cerrar con todos los slacks positivos. Los slacks negativos de los paneles
+de la DDR3 marcados \emph{Before Calibration} son esperados.
 
 \section{Desglose de la memoria en bloque (fase 1)}
 
