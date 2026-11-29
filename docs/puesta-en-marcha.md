@@ -68,18 +68,28 @@ Si el monitor no muestra nada, probar la pantalla sola con `sw\niosv\hw_tests\vg
 
 ## D. Linux en la microSD
 
+0. **Una sola vez: SW10 (MSEL) en FPP, `01010`.** SW10 es el bloque de 6 DIP switches por
+   **debajo** de la placa (no son los SW0–SW9 de arriba). Con la placa apagada:
+   SW10.1 = ON, SW10.2 = OFF, SW10.3 = ON, SW10.4 = OFF, SW10.5 = ON (ON = 0). De fábrica viene
+   en AS (`10010`): al encender, la FPGA carga la imagen de fábrica de la EPCS, el HPS la ve en
+   "modo usuario", el reproductor escribe en el puente LW, nadie responde y **el HPS se congela**.
+   Verificación en U-Boot: `md.l 0xff706000 1` debe dar `0x5_` (msel `01010` en los bits 7:3) y
+   un modo ≠ 4 (FPGA vacía) antes de programar; `0x94` es AS con la FPGA ya configurada.
 1. **[Ubuntu]** reconstruir la imagen (agrega `/usr/bin/reproductor`, el arranque automático
    y la carpeta `musica`; la partición FAT ahora es de 512 MB):
    ```bash
    /mnt/c/Pr2-Empotrados-Reproductor-de-Audio-/tools/buildroot/build_de1soc.sh
    ```
-2. Grabar `build\sdcard_de1soc.img` con balenaEtcher.
+2. Grabar `build\sdcard_de1soc.img` con Rufus (modo imagen DD) o balenaEtcher.
 3. Volver a conectar la microSD a Windows: aparece la unidad **BOOT** con la carpeta `musica`.
    Copiar ahí los WAV (PCM de 16 bits, 8/16/44,1 kHz). Para convertir:
-   **[Ubuntu]** `ffmpeg -i cancion.mp3 -ac 2 -ar 44100 -sample_fmt s16 01.wav` (ffmpeg copia
-   título, artista y álbum a las etiquetas LIST/INFO del WAV). Expulsar la unidad.
-4. Poner la microSD en la placa, conectar el cable UART (mini-USB) y abrir PuTTY en el COM de
-   la placa a 115200. Encender: U-Boot, Linux y luego
+   **[Ubuntu]** `tools/preparar_musica.sh build/fuentes build/musica` (convierte y escribe
+   título/artista/álbum según `build/fuentes/canciones.csv`; ver `docs/canciones.csv`). Expulsar
+   la unidad.
+4. Poner la microSD en la placa, conectar el cable UART (mini-USB) y abrir la consola serie:
+   **[PowerShell]** `powershell -ExecutionPolicy Bypass -File scripts\serial.ps1 -Puerto COMx`
+   (115200 8N1; guarda el log en `build\logs`; F12 para salir; no seleccionar texto en la
+   ventana: eso congela la consola). Encender: U-Boot ejecuta `bridge enable` y arranca Linux, y luego
    `reproductor: N canciones ...` y `esperando la FPGA (programar el .sof por JTAG)...`.
 5. **[PowerShell]** `program.ps1`. En la UART: `Nios listo (protocolo v2)`. En el VGA: canción
    1/N con título, artista, álbum y duración. KEY2 reproduce; KEY0/KEY3 cambian de canción.
@@ -96,6 +106,9 @@ Si el monitor no muestra nada, probar la pantalla sola con `sw\niosv\hw_tests\vg
 | UART: no aparece U-Boot | ROM de arranque no lee la SD | probar una microSD de 2–32 GB; revisar que se grabó la imagen completa |
 | `no se pudo montar /dev/mmcblk0p1` | kernel sin VFAT o partición dañada | `dmesg | grep mmc`; montar a mano |
 | `el Nios no responde` en bucle | `.sof` sin el programa o puente cerrado | terminal JTAG del Nios; `devmem 0xFF200048` debe dar `0x41505232` |
+| Se congela justo después de `reproductor: N canciones` | SW10 en AS: el reproductor ve la imagen de fábrica en "modo usuario" | `md.l 0xff706000 1` en U-Boot: `0x94` = AS; poner SW10 en `01010` (paso D.0) |
+| `el puente LW no esta visible` | U-Boot no ejecutó `bridge enable` | imagen vieja de U-Boot: escribir `bridge enable` y `run distro_bootcmd` a mano en `=>` |
+| U-Boot se queda en `=>` | `bootcmd` vacío (imagen anterior al fragmento `uboot.fragment`) | `bridge enable` y luego `run distro_bootcmd` |
 | Linux se cuelga al programar la FPGA | acceso al puente durante la configuración | detener el servicio antes: `/etc/init.d/S90reproductor stop`, programar, `start` |
 | Pantalla "Esperando al HPS" con Linux arriba | el HPS no escribe en la RAM compartida | log `/var/log/reproductor.log`; `devmem 0xFF200000` (MAGIC `0x41505232`) |
 | Sin título/artista | el WAV no trae LIST/INFO | se usa el nombre `Artista - Titulo.wav` |
