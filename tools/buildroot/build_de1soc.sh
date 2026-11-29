@@ -55,8 +55,14 @@ make -j"$(nproc)" 2>&1 | tee "$WORK/build.log"
 # Programa del HPS (sw/hps + sw/storage) con el compilador cruzado que Buildroot acaba de
 # instalar; va al overlay (/usr/bin/reproductor) y un segundo 'make' rearma la imagen (rapido:
 # solo vuelve a empaquetar el rootfs y la SD).
-CC=$(ls "$BR_DIR"/output/host/bin/arm-*-linux-gnueabihf-gcc 2>/dev/null | head -1)
-[ -n "$CC" ] || { echo "No se encontro el compilador cruzado en output/host/bin" >&2; exit 1; }
+# Buildroot siempre crea el alias arm-linux-gcc (envoltorio del toolchain de Bootlin, con las
+# opciones de la arquitectura: cortex-a9, NEON, hard-float).
+CC=$BR_DIR/output/host/bin/arm-linux-gcc
+if [ ! -x "$CC" ]; then
+    echo "ERROR: no existe $CC; compiladores disponibles:" >&2
+    ls "$BR_DIR/output/host/bin" | grep -- '-gcc$' >&2 || true
+    exit 1
+fi
 echo ">> Compilando el reproductor del HPS con $(basename "$CC")"
 SW=$REPO/sw
 "$CC" -std=c11 -O2 -Wall -Wextra -o "$B/overlay/usr/bin/reproductor" \
