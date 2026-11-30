@@ -264,6 +264,14 @@ set_instance_parameter_value shm_ram dualPort            1
 set_instance_parameter_value shm_ram singleClockOperation 1
 set_instance_parameter_value shm_ram writable            1
 set_instance_parameter_value shm_ram initMemContent      0
+# Lectura durante escritura entre puertos: OLD_DATA. Con DONT_CARE (el valor por defecto), si
+# el Nios escribe una palabra (p. ej. RING_RD) en el mismo ciclo en que el HPS la lee, el HPS
+# recibe un valor indefinido. El protocolo supone palabras de 32 bits atomicas: un RING_RD
+# basura hacia que el HPS calculara menos espacio libre, recortara un bloque y perdiera
+# tramas, y la cancion nunca llegaba a total_frames (no habia avance automatico). Con
+# OLD_DATA la lectura devuelve el valor anterior completo. La M10K de Cyclone V lo admite
+# entre puertos solo con un reloj (singleClockOperation 1).
+set_instance_parameter_value shm_ram readDuringWriteMode OLD_DATA
 add_connection clk_50.clk       shm_ram.clk1
 add_connection clk_50.clk_reset shm_ram.reset1
 add_connection cpu.data_manager          shm_ram.s1
