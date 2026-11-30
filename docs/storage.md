@@ -18,12 +18,13 @@ Cubre `sw/storage/`: parser WAV, playlist y su verificación. Para uso rápido v
 aporta al objetivo del proyecto. Las partes de tiempo real (audio, filtros) quedan en el
 Nios V bare-metal, donde el enunciado exige acceso directo por punteros.
 
-**Riesgo abierto:** el arranque debe ser < 10 s en la placa. No se ha medido.
+**Resultado en la placa:** el arranque (encendido → música) tomó **5,77 s**, dentro de los 10 s
+del enunciado (`docs/metricas/metricas.tex`). No hizo falta pasar a bare-metal.
 
 ## 2. Capas
 
 ```
- UI / reproductor  (pendiente)
+ reproductor del HPS (sw/hps: player.c, main_reproductor.c)
         │
   playlist.c      ── escaneo, orden, respaldo de metadatos
   track_reader.c  ── lectura de muestras en tramas estéreo de 32 bits
@@ -148,18 +149,25 @@ initramfs para dejar libre la única ranura SD de `vexpress-a9`. El kernel se co
 El script `S99storage-test` espera a `/dev/mmcblk0`, monta la SD en solo lectura, ejecuta
 `main_list` y apaga.
 
-### 6.3 Lo que NO está verificado
+### 6.3 Verificado después en la placa (sistema completo)
 
-- Controlador SD real (DW-MMC) en la DE1-SoC.
-- Tiempos: arranque < 10 s y cambio de canción < 2 s.
-- Lectura continua de muestras bajo carga; hoy solo se leen cabeceras.
-- Etiquetas UTF-8 en el display.
-- SD físicas de otros fabricantes o con FAT fragmentada.
+- Controlador SD real (DW-MMC) en la DE1-SoC: el kernel de `tools/buildroot/de1soc/` monta la
+  partición FAT de la microSD en solo lectura.
+- Tiempos: arranque de 5,77 s (< 10 s) y cambio de canción con audio nuevo en máx. 33,5 ms
+  (< 2 s).
+- Lectura continua de muestras: 83 min seguidos con 16 canciones y 0 underruns.
+- Etiquetas UTF-8 y Latin-1: el Nios las convierte a ASCII de 7 bits para el VGA (la fuente no
+  tiene tildes).
 
-## 7. Siguientes pasos
+Detalle en `docs/metricas/metricas.tex`. Sigue sin verificar: SD físicas de otros fabricantes o
+con FAT fragmentada.
 
-1. ~~Lectura por bloques de las muestras~~ (hecho: `track_reader`). Falta el envío al buffer
-   circular, que depende de la interfaz HPS↔Nios V (issue A-07, a cargo de otra persona).
-2. Definir con el Nios V el mailbox y el mapa de memoria compartida.
-3. Kernel y device tree para el HPS de la DE1-SoC; medir el arranque.
-4. Hilo de lectura con prioridad y manejo de fin de canción.
+## 7. Integración (hecha)
+
+1. Lectura por bloques de las muestras (`track_reader`) y envío al buffer circular de la RAM
+   compartida (`sw/hps/player.c`, `shm_hps.c`).
+2. Mailbox y mapa de la memoria compartida: `docs/interfaz-hps-nios.md`.
+3. Kernel, U-Boot y arranque automático para la DE1-SoC: `tools/buildroot/de1soc/`.
+4. Fin de canción y avance automático: el Nios pasa a `ENDED` y el HPS carga la siguiente.
+   El reproductor no necesitó un hilo aparte: un lazo cada 10 ms basta, porque el buffer
+   cubre de 186 ms (44,1 kHz) a 1 s (8 kHz).
