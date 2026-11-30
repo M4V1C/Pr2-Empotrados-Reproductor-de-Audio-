@@ -149,6 +149,15 @@ static void barra(int fila, int col, int ancho, uint32_t parte, uint32_t total)
     pant_caracter(fila, col + 1 + ancho, ']');
 }
 
+static void (*ui_ceder_fn)(void);
+
+void ui_set_ceder(void (*f)(void))
+{
+    ui_ceder_fn = f;
+}
+
+#define CEDER() do { if (ui_ceder_fn) ui_ceder_fn(); } while (0)
+
 void ui_actualizar(const ui_info_t *e)
 {
     char linea[96], t1[12], t2[12];
@@ -168,16 +177,19 @@ void ui_actualizar(const ui_info_t *e)
     pant_texto(F_CANCION, X0, 30, linea);
     pant_texto(F_CANCION, 50, 28, NOMBRE_ESTADO[est]);
 
+    CEDER();
     /* Metadatos */
     pant_texto(F_NOMBRE, C_VALOR, ANCHO_VALOR, o_vacio(e->titulo, "(sin titulo)"));
     pant_texto(F_ARTISTA, C_VALOR, ANCHO_VALOR, o_vacio(e->artista, "(desconocido)"));
     pant_texto(F_ALBUM, C_VALOR, ANCHO_VALOR, o_vacio(e->album, "(sin album)"));
     pant_texto(F_ARCHIVO, C_VALOR, ANCHO_VALOR, o_vacio(e->archivo, "-"));
 
+    CEDER();
     /* Tiempo transcurrido en grande: MM:SS (hasta 99:59) */
     s = e->transcurrido_s > 5999u ? 5999u : e->transcurrido_s;
     grande(F_GRANDE, X0 + 6, (int)(s / 600u));
     grande(F_GRANDE, X0 + 12, (int)((s / 60u) % 10u));
+    CEDER();
     grande(F_GRANDE, X0 + 18, 10);
     grande(F_GRANDE, X0 + 24, (int)((s % 60u) / 10u));
     grande(F_GRANDE, X0 + 30, (int)(s % 10u));
@@ -186,6 +198,7 @@ void ui_actualizar(const ui_info_t *e)
     p = poner(p, e->duracion_s ? t2 : "--:--");
     pant_texto(F_GRANDE + 6, X0 + 40, 20, linea);
 
+    CEDER();
     /* Barra de avance + tiempo en texto */
     barra(F_BARRA, X0, 56, e->transcurrido_s, e->duracion_s);
     ui_mmss(t1, e->transcurrido_s);
@@ -194,6 +207,7 @@ void ui_actualizar(const ui_info_t *e)
     p = poner(p, e->duracion_s ? t2 : "--:--");
     pant_texto(F_BARRA, X0 + 60, 16, linea);
 
+    CEDER();
     /* Filtro */
     pant_texto(F_FILTRO, C_VALOR, ANCHO_VALOR, NOMBRE_FILTRO[e->filtro & 3u]);
     if (!e->filtro_disponible)
@@ -201,6 +215,7 @@ void ui_actualizar(const ui_info_t *e)
     else
         pant_texto(F_FILTRO + 1, C_VALOR, ANCHO_VALOR, "");
 
+    CEDER();
     /* Volumen: barra de 20 + porcentaje + nivel del codec */
     barra(F_VOLUMEN, C_VALOR, 20, e->volumen_pct, 100u);
     p = poner_u(linea, e->volumen_pct);
@@ -209,6 +224,7 @@ void ui_actualizar(const ui_info_t *e)
     poner(p, " dB");
     pant_texto(F_VOLUMEN, C_VALOR + 24, 40, linea);
 
+    CEDER();
     /* Formato del audio */
     if (e->fs_archivo) {
         p = poner_u(linea, e->fs_archivo);
@@ -216,24 +232,30 @@ void ui_actualizar(const ui_info_t *e)
         if (e->fs_codec && e->fs_codec != e->fs_archivo) {
             p = poner(p, "  ->  codec a ");
             p = poner_u(p, e->fs_codec);
-            poner(p, " Hz (remuestreo lineal)");
+            poner(p, e->remuestreo_hw ? " Hz (remuestreo en HW)" : " Hz (remuestreo en SW)");
         }
     } else {
         poner(linea, "-");
     }
     pant_texto(F_AUDIO, C_VALOR, ANCHO_VALOR, linea);
 
+    CEDER();
     /* Fuente */
     pant_texto(F_FUENTE, C_VALOR, ANCHO_VALOR,
                e->fuente == UI_FUENTE_HPS  ? "HPS (Linux) -> tarjeta SD -> RAM compartida -> Nios V" :
                e->fuente == UI_FUENTE_DEMO ? "Fragmento de prueba en ROM on-chip (sin HPS)" :
                                              "Esperando al HPS (Linux con la tarjeta SD)...");
 
+    CEDER();
     /* Diagnostico */
     p = poner(linea, "Underruns: ");
     p = poner_u(p, e->underruns);
-    p = poner(p, "     CPU del Nios: ");
+    p = poner(p, "   CPU audio: ");
     p = poner_u(p, e->cpu_pct);
-    poner(p, " %");
-    pant_texto(F_DIAG, X0, 60, linea);
+    p = poner(p, " %   FIFO codec vacia: ");
+    p = poner_u(p, e->fifo_vacia);
+    p = poner(p, "/s   hueco: ");
+    p = poner_u(p, e->hueco_us);
+    poner(p, " us");
+    pant_texto(F_DIAG, X0, 76, linea);
 }

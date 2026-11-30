@@ -20,11 +20,12 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | `audio_0` (FIFO L/R + I²S hacia el WM8731) | 0x0003_0100 | 0x0003_010F | 16 B | 3 | hecho |
 | `av_config_0` (I²C del WM8731) | 0x0003_0110 | 0x0003_011F | 16 B | 3 | hecho |
 | `adc_0` ADC Controller (LTC2308, potenciómetro en ADC_IN0) | 0x0003_0120 | 0x0003_013F | 32 B | 4 | hecho |
+| `remuestreo_0` remuestreador en HW (`hw/ip/remuestreo`, interpolación lineal, opción C1) | 0x0003_0140 | 0x0003_015F | 32 B | cierre | por probar en placa |
 | `audio_dsp_0` (FIR, ganancia, MM:SS, 7 seg.) | 0x0003_0200 | 0x0003_02FF | 256 B | 2a | hecho |
 | `vga_char_0` control (bit 16 = borrar; +4 = resolución 60×80) | 0x0003_0300 | 0x0003_0307 | 8 B | T2.7 | por probar |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
 | `vga_char_0` buffer de caracteres (80×60, byte = ASCII; dir. = fila·128 + col.) | 0x0005_0000 | 0x0005_1FFF | 8 KiB | T2.7 | por probar |
-| `audio_rom` (ROM de prueba, **temporal**: se quita del sistema final) | 0x0008_0000 | 0x0009_FFFF | 128 KiB | 3b | por probar |
+| ~~`audio_rom`~~ (ROM de prueba de la fase 3b; **quitada** del sistema final, `INCLUIR_AUDIO_ROM 0`) | ~~0x0008_0000~~ | ~~0x0009_FFFF~~ | 128 KiB | 3b | quitada |
 
 `instruction_manager` solo ve `nios_ram.s1` (en 0x0).
 

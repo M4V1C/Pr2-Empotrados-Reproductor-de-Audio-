@@ -38,13 +38,22 @@ typedef struct {
     uint32_t nivel_codec_db;                  /* atenuacion del codec en dB (positiva) */
     uint32_t underruns;
     uint32_t cpu_pct;
+    uint32_t fifo_vacia;                      /* veces/s que la FIFO del codec quedo vacia */
+    uint32_t hueco_us;                        /* mayor hueco entre llenados de la FIFO (us) */
+    uint32_t remuestreo_hw;                   /* 1 = interpolacion en remuestreo_mm, 0 = SW */
 } ui_info_t;
 
 /* Dibuja el marco fijo (titulos, etiquetas). Llamar una vez despues de pant_init. */
 void ui_marco(void);
 
-/* Compone toda la parte variable segun 'e'. Barato: solo escribe en RAM. */
+/* Compone toda la parte variable segun 'e'. Solo escribe en RAM, pero recorre ~1000 celdas y
+ * hace varias divisiones por software (RV32I sin M): en el Nios V a 50 MHz son milisegundos,
+ * mas que lo que dura la FIFO del codec a 32/48 kHz. Por eso llama a la funcion de
+ * ui_set_ceder() entre secciones (el reproductor le pasa la que llena la FIFO). */
 void ui_actualizar(const ui_info_t *e);
+
+/* Funcion a llamar entre secciones de ui_actualizar (NULL = ninguna). */
+void ui_set_ceder(void (*f)(void));
 
 /* Formatea "MM:SS" (o "H:MM:SS" si pasa de una hora) en 'dst' (al menos 9 bytes). */
 void ui_mmss(char *dst, uint32_t s);

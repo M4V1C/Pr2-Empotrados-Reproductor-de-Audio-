@@ -24,7 +24,9 @@ echo ">> Proyecto de aplicacion (CMake)"
 niosv-app --app-dir="$OUT/app" --bsp-dir="$OUT/bsp" --srcs="$SRC" --elf-name="$APP.elf"
 
 echo ">> Compilando"
-cmake -G "Unix Makefiles" -S "$OUT/app" -B "$OUT/app/build" >/dev/null
+# -O2 -g: niosv-app deja Debug (-O0), y sin optimizar el lazo de audio no alcanza el tiempo
+# real en este Nios sin cache (ver build-sw.ps1). BUILD_TYPE=Debug para depurar paso a paso.
+cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-RelWithDebInfo}" -S "$OUT/app" -B "$OUT/app/build" >/dev/null
 make -C "$OUT/app/build"
 
 ELF="$OUT/app/build/$APP.elf"

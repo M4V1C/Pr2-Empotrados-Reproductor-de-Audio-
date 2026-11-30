@@ -37,7 +37,7 @@ Generada por sw/niosv/test/test_pantalla.c con datos de ejemplo.
 |                                                                                |
 |  Volumen : [#############.......]  65 %     codec -20 dB                       |
 |                                                                                |
-|  Audio   : 44100 Hz estereo, 16 bits  ->  codec a 48000 Hz (remuestreo lineal) |
+|  Audio   : 44100 Hz estereo, 16 bits  ->  codec a 48000 Hz (remuestreo en SW)  |
 |                                                                                |
 |  Fuente  : HPS (Linux) -> tarjeta SD -> RAM compartida -> Nios V               |
 |                                                                                |
@@ -49,7 +49,7 @@ Generada por sw/niosv/test/test_pantalla.c con datos de ejemplo.
 |                                                                                |
 |                                                                                |
 |                                                                                |
-|  Underruns: 0     CPU del Nios: 34 %                                           |
+|  Underruns: 0   CPU audio: 34 %   FIFO codec vacia: 0/s   hueco: 0 us          |
 |                                                                                |
 |                                                                                |
 +--------------------------------------------------------------------------------+

@@ -108,6 +108,19 @@ add_interface audio_dsp_hex conduit end
 set_interface_property audio_dsp_hex EXPORT_OF audio_dsp_0.hex
 
 # ---------------------------------------------------------------------
+# Remuestreador en hardware (hw/ip/remuestreo, opcion C1; fix/cierre-soc)
+# El Nios V/m (RV32I, sin multiplicador) no alcanzaba a interpolar 44,1 -> 48 kHz en
+# tiempo real (94 % de CPU medido). remuestreo_mm hace los dos productos por trama en
+# bloques DSP; el Nios solo escribe entradas y lee salidas. Ver docs/metricas/metricas.tex.
+# Esclavo de 32 B (8 palabras) en 0x30140 (hueco libre despues del ADC).
+# ---------------------------------------------------------------------
+add_instance remuestreo_0 remuestreo_mm
+add_connection clk_50.clk       remuestreo_0.clock
+add_connection clk_50.clk_reset remuestreo_0.reset
+add_connection cpu.data_manager remuestreo_0.avalon_slave
+set_connection_parameter_value cpu.data_manager/remuestreo_0.avalon_slave baseAddress 0x00030140
+
+# ---------------------------------------------------------------------
 # Fase 2b: PIO (altera_avalon_pio). Registros (offset en bytes):
 #   +0x0 data  +0x4 direction  +0x8 interruptmask  +0xC edgecapture
 # ---------------------------------------------------------------------
@@ -251,6 +264,14 @@ set_instance_parameter_value shm_ram dualPort            1
 set_instance_parameter_value shm_ram singleClockOperation 1
 set_instance_parameter_value shm_ram writable            1
 set_instance_parameter_value shm_ram initMemContent      0
+# Lectura durante escritura entre puertos: OLD_DATA. Con DONT_CARE (el valor por defecto), si
+# el Nios escribe una palabra (p. ej. RING_RD) en el mismo ciclo en que el HPS la lee, el HPS
+# recibe un valor indefinido. El protocolo supone palabras de 32 bits atomicas: un RING_RD
+# basura hacia que el HPS calculara menos espacio libre, recortara un bloque y perdiera
+# tramas, y la cancion nunca llegaba a total_frames (no habia avance automatico). Con
+# OLD_DATA la lectura devuelve el valor anterior completo. La M10K de Cyclone V lo admite
+# entre puertos solo con un reloj (singleClockOperation 1).
+set_instance_parameter_value shm_ram readDuringWriteMode OLD_DATA
 add_connection clk_50.clk       shm_ram.clk1
 add_connection clk_50.clk_reset shm_ram.reset1
 add_connection cpu.data_manager          shm_ram.s1
@@ -349,8 +370,12 @@ set_interface_property vga EXPORT_OF vga_ctrl_0.external_interface
 # llena en la compilacion con audio_rom.hex (tools/wav2hex.py).
 # Se quita del sistema final (la especificacion no admite componentes sin
 # funcion justificada): basta poner INCLUIR_AUDIO_ROM en 0.
+# Sistema final (fix/cierre-soc): QUITADA. Liberaba 128 KiB de M10K y solo
+# servia para probar sin Linux. Sin ella, el Nios muestra "Esperando al HPS"
+# hasta que Linux escribe la firma en la RAM compartida (el codigo de la ROM
+# en main.c queda bajo #ifdef AUDIO_ROM_BASE y no se compila).
 # ----------------------------------------------------------------------
-set INCLUIR_AUDIO_ROM 1
+set INCLUIR_AUDIO_ROM 0
 if {$INCLUIR_AUDIO_ROM} {
     add_instance audio_rom altera_avalon_onchip_memory2
     set_instance_parameter_value audio_rom memorySize             131072

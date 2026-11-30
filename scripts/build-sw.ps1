@@ -3,7 +3,12 @@
 # Uso (PowerShell, desde la raiz del repo):
 #     powershell -ExecutionPolicy Bypass -File scripts\build-sw.ps1 sw\niosv\hw_tests\hola
 # Requiere haber corrido antes build-hw.ps1 (necesita el .sopcinfo).
-param([Parameter(Mandatory = $true)][string]$SrcDir)
+# Optimizacion: por defecto RelWithDebInfo (-O2 -g). niosv-app deja CMAKE_BUILD_TYPE=Debug,
+# que compila SIN optimizar (-O0): cada variable vive en la pila y en este Nios sin cache cada
+# acceso a la pila es una transaccion en el bus. Medido: el lazo de audio costaba ~1000 ciclos
+# por trama (16 % de CPU a 8 kHz sin filtros). Para depurar paso a paso: -BuildType Debug.
+param([Parameter(Mandatory = $true)][string]$SrcDir,
+      [ValidateSet('Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel')][string]$BuildType = 'RelWithDebInfo')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -28,7 +33,8 @@ Invoke-Tool 'niosv-app' @("--app-dir=$(To-Fwd "$Out\app")", "--bsp-dir=$(To-Fwd 
                           "--srcs=$(To-Fwd $Src)", "--elf-name=$App.elf")
 
 Write-Host '>> Compilando' -ForegroundColor Cyan
-Invoke-Tool 'cmake' @('-G', 'Unix Makefiles', '-S', (To-Fwd "$Out\app"), '-B', (To-Fwd "$Out\app\build"))
+Write-Host ">> Tipo de compilacion: $BuildType" -ForegroundColor Cyan
+Invoke-Tool 'cmake' @('-G', 'Unix Makefiles', "-DCMAKE_BUILD_TYPE=$BuildType", '-S', (To-Fwd "$Out\app"), '-B', (To-Fwd "$Out\app\build"))
 Invoke-Tool 'make'  @('-C', (To-Fwd "$Out\app\build"))
 
 $Elf = "$Out\app\build\$App.elf"
