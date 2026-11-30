@@ -21,7 +21,7 @@
 
 \title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
 \author{P2 — Integración del SoC}
-\date{Última actualización: 29 de noviembre de 2026 (fases 3b y 4; perfilado del remuestreo)}
+\date{Última actualización: 30 de noviembre de 2026 (requisitos medidos, RAM compartida y potencia)}
 
 \begin{document}
 \maketitle
@@ -372,6 +372,163 @@ llega a 90\,\%, sin margen; con C1 el mismo caso queda en 59\,\%.
   \item El pasa-banda es el filtro de software más caro ($\sim$260 ciclos por trama);
         un ecualizador de 5 bandas en el Nios costaría del orden de cinco veces eso por
         trama y no cabría a 44.1\,kHz, lo que justifica hacerlo en hardware.
+\end{itemize}
+
+\section{Requisitos de desempeño medidos en la tarjeta (sistema final)}
+Arranque desde la microSD sin JTAG ni UART (U-Boot configura la FPGA con
+\texttt{soc\_system.rbf}). Las latencias las mide el propio Nios con \texttt{mtime}
+(\SI{50}{\mega\hertz}, \SI{20}{\nano\second}): la marca inicial se toma dentro de la ISR
+del botón y cada etapa se imprime como una línea \texttt{MED} por la JTAG UART
+(\texttt{main.c} de la aplicación del Nios). ``Audio'' incluye lo que ya había en la FIFO
+del códec delante de la primera trama nueva ($N/f_{s,\mathrm{códec}}$), es decir, el
+instante en que sale del DAC. ``VGA'' es cuando el texto nuevo quedó escrito en el
+Character Buffer (el monitor lo muestra en el cuadro siguiente, $\le$\SI{16.7}{\milli\second}).
+
+\begin{center}\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Medición & $n$ & mín (ms) & prom. (ms) & máx (ms) & requisito \\
+\midrule
+Arranque: encendido $\to$ música (cronómetro) & 1 & \multicolumn{3}{c}{5.77\,s} & $<$10\,s \\
+\quad configuración de la FPGA $\to$ HPS listo & 1 & \multicolumn{3}{c}{2.87\,s} & \\
+KEY2 play/pausa: flanco $\to$ respuesta del HPS & 10 & 1.8 & 5.6 & 10.0 & \\
+KEY2 play/pausa: flanco $\to$ VGA & 10 & 11.8 & 46.0 & 82.7 & $<$200\,ms \\
+Siguiente/anterior: flanco $\to$ audio nuevo en el DAC & 51 & 10.4 & 18.1 & 33.5 & $<$2\,s \\
+Siguiente/anterior: flanco $\to$ VGA & 51 & 17.2 & 68 & 115 & $<$200\,ms \\
+Cambio de filtro $\to$ audio filtrado en el DAC$^{*}$ & 12 & 12.6 & 19.3 & 26.0 & $<$100\,ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small $^{*}$ Incluye la cota de \SI{10}{\milli\second} de la lectura periódica de
+SW1--SW0. El peor caso es a 8\,kHz: 127 tramas en la FIFO son \SI{15.9}{\milli\second};
+a 48\,kHz, \SI{2.1}{\milli\second}.}
+
+\begin{itemize}
+  \item Del flanco al evento publicado: 4--77\,\textmu s. La etapa del HPS está dominada
+        por su sondeo cada \SI{10}{\milli\second} (el máximo es un periodo más abrir el WAV).
+  \item La etapa más lenta es la pantalla: se recompone cada \SI{100}{\milli\second} y
+        \texttt{pant\_flush(96)} escribe pocas celdas por vuelta para no quitarle
+        servicio a la FIFO del audio. Se cede latencia donde sobra margen.
+  \item Displays de 7 segmentos (MM:SS por \texttt{audio\_dsp}, tramas reales / $f_s$)
+        sincronizados con el VGA (\texttt{PLAYED}/$f_s$): verificado a ojo.
+  \item Avance automático: Fried Rice pasa a la siguiente a los \SI{122.17}{\second}
+        (el WAV dura \SI{122.15}{\second}) y Paranoid a los \SI{166.69}{\second}
+        (\SI{166.69}{\second}), con 0 underruns.
+\end{itemize}
+
+\section{Falla de atomicidad en la RAM compartida (\texttt{shm\_ram})}
+\subsection*{Síntoma}
+Al terminar una canción no empezaba la siguiente: el Nios se quedaba en PLAYING y el
+contador \texttt{underruns} subía exactamente $f_s$ por segundo. Con Fried Rice
+(8\,kHz) los underruns empezaron a los \SI{320.7}{\second} del log, y
+$\SI{198.56}{\second}\ \text{(carga)} + \SI{122.15}{\second}\ \text{(duración)} =
+\SI{320.7}{\second}$: la canción sonó completa, pero el estado nunca pasó a ENDED
+(\texttt{played} $\ge$ \texttt{total\_frames}).
+
+\subsection*{Diagnóstico}
+Se simuló en el PC el lado del HPS real (lector WAV, \texttt{player}, \texttt{shm\_hps})
+y el lado del Nios real (\texttt{shm\_nios}) como dos hilos sobre un arreglo, con los
+mismos WAV: el avance funciona (\num{977189}/\num{977189} tramas $\to$ ENDED $\to$ pista
+siguiente). La lógica era correcta; la diferencia estaba en el hardware. Platform Designer
+generó la M10K de doble puerto con
+\texttt{read\_during\_write\_mode\_mixed\_ports = "DONT\_CARE"}: si en el mismo ciclo un
+puerto escribe una palabra y el otro la lee, el valor leído no está definido. El protocolo
+supone palabras de 32 bits atómicas. El Nios escribe \texttt{RING\_RD} en cada trama y el
+HPS lo lee para calcular el espacio libre; con un \texttt{RD} basura,
+\texttt{shm\_hps\_ring\_write()} recortaba el bloque y \texttt{sk\_write()} ignoraba el
+valor devuelto, así que se perdían tramas en silencio. La probabilidad por lectura es
+pequeña (una escritura dura \SI{20}{\nano\second}), pero una canción tiene decenas de
+miles de lecturas y basta una colisión.
+
+\subsection*{Corrección}
+\texttt{readDuringWriteMode OLD\_DATA} en \texttt{tools/build\_soc.tcl}: la lectura que
+choca devuelve el valor anterior completo. La M10K de Cyclone V lo admite entre puertos
+solo con un reloj, que es el caso (\texttt{singleClockOperation 1}). Corrige a la vez
+\texttt{RD} leído por el HPS y \texttt{WR} leído por el Nios. Tiempos tras el cambio:
+setup \SI{+7.49}{\nano\second}; hold +0.023 / +0.024 / +0.061 / \SI{+0.050}{\nano\second}
+(el camino más ajustado pasa a ser interno al módulo de depuración del Nios).
+
+\section{Consumo de potencia (PowerPlay Power Analyzer)}
+\subsection*{Método y supuestos}
+Estimación sin vectores sobre la compilación final (\texttt{quartus\_pow}), condiciones
+típicas, \SI{25}{\celsius} de ambiente, sin modelo térmico de la tarjeta. La potencia
+dinámica es $P \approx \alpha C V^2 f$: Quartus conoce $C$, $V$ y $f$ del diseño
+colocado, pero no la tasa de conmutación $\alpha$, que depende de lo que el sistema hace.
+Sin una simulación (VCD) se supone una tasa en entradas y registros y se propaga por la
+lógica; Quartus reporta la confianza como \emph{baja}. El HPS se incluye con
+\texttt{POWER\_HPS\_ENABLE ON} y \texttt{POWER\_HPS\_PROC\_FREQ 800} (MPU a
+\SI{800}{\mega\hertz}, \texttt{desired\_mpu\_clk\_mhz} de \texttt{hps\_0}); Quartus
+advierte que el modelo del HPS del EPE es más preciso.
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Estimación oficial (sin vectores, valores por defecto, con HPS) & mW \\
+\midrule
+FPGA: estática del núcleo & 431.7 \\
+FPGA: dinámica del núcleo & 212.2 \\
+FPGA: E/S & 82.0 \\
+\textbf{Total FPGA} & \textbf{725.9} \\
+HPS: dinámica (dos núcleos, \SI{800}{\mega\hertz}) & 1392.9 \\
+\textbf{Total FPGA + HPS} & \textbf{2118.8} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Bloque (jerarquía, estimación oficial) & mW \\
+\midrule
+\texttt{hps\_0} (lado FPGA: PHY de la DDR3 y puentes) & 130.9 \\
+\texttt{audio\_pll\_0} / \texttt{video\_pll\_0} & 17.4 / 10.9 \\
+\texttt{cpu} (Nios V/m) + \texttt{nios\_ram} & 15.7 + 14.4 \\
+\texttt{shm\_ram} (RAM compartida) & 14.1 \\
+\texttt{mm\_interconnect\_0} & 9.7 \\
+\texttt{audio\_dsp\_0} (FIR, ganancia, MM:SS) & 7.3 \\
+\texttt{vga\_char\_0} & 3.7 \\
+\texttt{remuestreo\_0} (módulo propio) & 2.2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Barrido de sensibilidad (misma tasa en \emph{todas} las señales, sin propagación, solo FPGA):
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Tasa de conmutación & 6.25\,\% & 12.5\,\% & 25\,\% \\
+\midrule
+Dinámica del núcleo (mW) & 117.4 & 136.4 & 174.3 \\
+E/S (mW) & 40.4 & 61.9 & 104.9 \\
+Total FPGA (mW) & 579.6 & 620.3 & 701.7 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Lectura de los resultados}
+\begin{itemize}
+  \item El HPS domina: unos dos tercios del total. Es una carga fija por su reloj y su
+        modelo de actividad, no por nuestras decisiones en la FPGA. En la práctica el
+        programa del HPS duerme \SI{10}{\milli\second} por vuelta, así que el valor real
+        debería ser menor que el del modelo.
+  \item En la FPGA, la estática ($\approx$\,60\,\%) depende del dispositivo y la
+        temperatura, no del diseño. Al duplicar la tasa de 12.5 a 25\,\% la dinámica
+        sube solo un 28\,\%: casi todo el diseño está ocioso.
+  \item La estimación oficial supera al 12.5\,\% uniforme por la DDR3: la propagación
+        asigna a sus pines la actividad real de la interfaz (p.\,ej. 800 millones de
+        transiciones/s en la cadena DQS), que el valor uniforme subestima.
+  \item El módulo propio \texttt{remuestreo\_0} cuesta \SI{2.2}{\milli\watt}
+        (0.3\,\% de la FPGA) y \texttt{audio\_dsp\_0}, \SI{7.3}{\milli\watt}. Todo el
+        motor de audio en tiempo real (Nios, su RAM, \texttt{audio\_dsp}, remuestreo)
+        suma unos \SI{40}{\milli\watt}, el 3\,\% de lo que el modelo asigna al ARM.
+  \item Liberar CPU del Nios no ahorra potencia en este diseño: el Nios no se duerme
+        (sondea la FIFO sin parar), así que sus registros conmutan igual con 35 o 67\,\%
+        de ``CPU de audio''. Mover el remuestreo a hardware compró \emph{margen de tiempo
+        real} (sin ruido a 44.1\,kHz) por \SI{2}{\milli\watt}, no ahorro de energía.
+        Para ahorrar habría que dormir el Nios (\texttt{wfi}) hasta la interrupción de la
+        FIFO del códec.
 \end{itemize}
 
 \section{Observaciones}
