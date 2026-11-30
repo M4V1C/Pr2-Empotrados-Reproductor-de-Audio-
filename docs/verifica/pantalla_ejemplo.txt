@@ -1,0 +1,55 @@
+Pantalla VGA simulada (80 x 60 caracteres; se muestran las filas 0-50).
+Generada por sw/niosv/test/test_pantalla.c con datos de ejemplo.
++--------------------------------------------------------------------------------+
+|                                                                                |
+|                                                                                |
+|  REPRODUCTOR DE AUDIO   -   CE-1113 Sistemas Empotrados   -   DE1-SoC          |
+|  ============================================================================  |
+|                                                                                |
+|                                                                                |
+|  Cancion 3 / 12                                  [ REPRODUCIENDO ]             |
+|                                                                                |
+|                                                                                |
+|  Titulo  : Cancion de prueba con un titulo larguisimo que no cabe en la pantall|
+|                                                                                |
+|  Artista : Los Empotrados                                                      |
+|                                                                                |
+|  Album   : Album CE-1113 (2026)                                                |
+|                                                                                |
+|  Archivo : 03 - Prueba.wav                                                     |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|         ###    #          ###  #####                                           |
+|        #   #  ##    ##   #   #    #                                            |
+|        #  ##   #    ##       #   #                                             |
+|        # # #   #            #     #                                            |
+|        ##  #   #    ##     #       #                                           |
+|        #   #   #    ##    #    #   #                                           |
+|         ###   ###        #####  ###      de 04:56                              |
+|                                                                                |
+|                                                                                |
+|  [###############.........................................]  01:23 / 04:56     |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|  Filtro  : 1  Pasa-bajos FIR de 32 coeficientes  (hardware: audio_dsp)         |
+|                                                                                |
+|  Volumen : [#############.......]  65 %     codec -20 dB                       |
+|                                                                                |
+|  Audio   : 44100 Hz estereo, 16 bits  ->  codec a 48000 Hz (remuestreo en SW)  |
+|                                                                                |
+|  Fuente  : HPS (Linux) -> tarjeta SD -> RAM compartida -> Nios V               |
+|                                                                                |
+|                                                                                |
+|  ----------------------------------------------------------------------------  |
+|  KEY3 anterior   KEY2 play/pausa   KEY1 stop   KEY0 siguiente                  |
+|                                                                                |
+|  SW1-SW0 filtro   SW9-SW8 nivel del codec   potenciometro = volumen            |
+|                                                                                |
+|                                                                                |
+|                                                                                |
+|  Underruns: 0   CPU audio: 34 %   FIFO codec vacia: 0/s   hueco: 0 us          |
+|                                                                                |
+|                                                                                |
++--------------------------------------------------------------------------------+

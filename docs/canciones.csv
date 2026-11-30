@@ -1,0 +1,21 @@
+# archivo;fs;canales;titulo;artista;album
+# fs: 8000 | 16000 | 44100   canales: 1 (mono) | 2 (estereo)
+# Solo ASCII o tildes latinas: el VGA no tiene caracteres chinos/japoneses.
+# El orden de estas lineas es el orden de reproduccion.
+# Reparto para la demo: 11 a 44,1 kHz estereo, 2 a 16 kHz estereo, 1 a 16 kHz mono, 2 a 8 kHz mono.
+01_Playboi_Carti_-_Sky.wav;44100;2;Sky;Playboi Carti;Whole Lotta Red
+02_Playboi_Carti_-_EVIL_J0RDAN.wav;44100;2;EVIL J0RDAN;Playboi Carti;MUSIC
+03_Travis_Scott_-_SICKO_MODE.wav;44100;2;SICKO MODE;Travis Scott;Astroworld
+04_Mask_Off.wav;44100;2;Mask Off;Future;FUTURE
+05_Fried_Rice-_G_Eazy.wav;8000;1;Fried Rice;G-Eazy ft. Onra;
+06_Money_For_Nothing.wav;44100;2;Money for Nothing;Dire Straits;Brothers in Arms
+07_Paranoid_2012_Remaster.wav;8000;1;Paranoid (2012 Remaster);Black Sabbath;Paranoid
+08_Kickstart_My_Heart_2024_Remaster.wav;44100;2;Kickstart My Heart (2024 Remaster);Mötley Crüe;Dr. Feelgood
+09_Audioslave_-_Show_me_how_to_live_HD.wav;44100;2;Show Me How to Live;Audioslave;Audioslave
+10_Fleetwood_Mac_-_The_Chain_Official_Audio.wav;16000;2;The Chain;Fleetwood Mac;Rumours
+11_BABYMETAL_-_from_me_to_u_ft_Poppy.wav;44100;2;from me to u;BABYMETAL ft. Poppy;METAL FORTH
+12_Helena.wav;16000;2;Helena;My Chemical Romance;Three Cheers for Sweet Revenge
+13_King_For_A_Day_-_Pierce_The_Veil_Audio.wav;44100;2;King for a Day;Pierce the Veil ft. Kellin Quinn;Collide with the Sky
+14_Bring_Me_The_Horizon_-_Kingslayer_ft_BABYMETAL.wav;44100;2;Kingslayer;Bring Me the Horizon ft. BABYMETAL;Post Human: Survival Horror
+15_Decode.wav;44100;2;Decode;Paramore;Twilight (Original Motion Picture Soundtrack)
+16_Bring_Me_To_Life.wav;16000;1;Bring Me to Life;Evanescence;Fallen
