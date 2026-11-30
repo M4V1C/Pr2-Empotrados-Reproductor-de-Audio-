@@ -362,8 +362,12 @@ set_interface_property vga EXPORT_OF vga_ctrl_0.external_interface
 # llena en la compilacion con audio_rom.hex (tools/wav2hex.py).
 # Se quita del sistema final (la especificacion no admite componentes sin
 # funcion justificada): basta poner INCLUIR_AUDIO_ROM en 0.
+# Sistema final (fix/cierre-soc): QUITADA. Liberaba 128 KiB de M10K y solo
+# servia para probar sin Linux. Sin ella, el Nios muestra "Esperando al HPS"
+# hasta que Linux escribe la firma en la RAM compartida (el codigo de la ROM
+# en main.c queda bajo #ifdef AUDIO_ROM_BASE y no se compila).
 # ----------------------------------------------------------------------
-set INCLUIR_AUDIO_ROM 1
+set INCLUIR_AUDIO_ROM 0
 if {$INCLUIR_AUDIO_ROM} {
     add_instance audio_rom altera_avalon_onchip_memory2
     set_instance_parameter_value audio_rom memorySize             131072

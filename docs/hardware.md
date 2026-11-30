@@ -25,7 +25,7 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 | `vga_char_0` control (bit 16 = borrar; +4 = resolución 60×80) | 0x0003_0300 | 0x0003_0307 | 8 B | T2.7 | por probar |
 | `cpu.dm_agent` (depuración JTAG) | 0x0004_0000 | 0x0004_FFFF | 64 KiB | 1 | hecho |
 | `vga_char_0` buffer de caracteres (80×60, byte = ASCII; dir. = fila·128 + col.) | 0x0005_0000 | 0x0005_1FFF | 8 KiB | T2.7 | por probar |
-| `audio_rom` (ROM de prueba, **temporal**: se quita del sistema final) | 0x0008_0000 | 0x0009_FFFF | 128 KiB | 3b | por probar |
+| ~~`audio_rom`~~ (ROM de prueba de la fase 3b; **quitada** del sistema final, `INCLUIR_AUDIO_ROM 0`) | ~~0x0008_0000~~ | ~~0x0009_FFFF~~ | 128 KiB | 3b | quitada |
 
 `instruction_manager` solo ve `nios_ram.s1` (en 0x0).
 

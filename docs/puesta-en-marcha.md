@@ -16,8 +16,8 @@ qué revisar si algo falla. Cada bloque de comandos dice dónde se corre: **[Pow
                                                    └──────────────────────────────────────────┘
 ```
 
-Sin HPS (sin SD), el Nios toca el fragmento de la ROM de prueba (`audio_rom`) con datos de
-ejemplo en la pantalla. Eso permite probar todo el lado FPGA sin Linux.
+Sin HPS (sin SD), el Nios muestra "Esperando al HPS". (Durante el desarrollo había una ROM de
+prueba, `audio_rom`, para probar el lado FPGA sin Linux; se quitó del sistema final.)
 
 ## A. Hardware (una vez por cambio de `.qsys`)
 
@@ -117,7 +117,7 @@ Si el monitor no muestra nada, probar la pantalla sola con `sw\niosv\hw_tests\vg
 
 * Violación de hold de −0,066 ns en `CLOCK_50` (compilación de las fases 3b/4): identificar con
   `quartus_sta -t ..\..\tools\report_hold.tcl` desde `hw\quartus`.
-* `audio_rom` es temporal: para la entrega final poner `INCLUIR_AUDIO_ROM 0` en
+* ~~`audio_rom` es temporal~~ (hecho en `fix/cierre-soc`: `INCLUIR_AUDIO_ROM 0`). Antes: para la entrega final poner `INCLUIR_AUDIO_ROM 0` en
   `tools/build_soc.tcl` (el programa del Nios funciona igual sin ella: queda en "Esperando al
   HPS" hasta que Linux arranque).
 * Configurar la FPGA desde U-Boot con un `.rbf` (T2.10) para no depender del JTAG.
