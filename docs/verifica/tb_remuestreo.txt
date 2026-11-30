@@ -1,0 +1,32 @@
+# sim/run_remuestreo.sh  (Icarus Verilog 12.0, 2026-11-30)
+build/rsm_44k: 44100 -> 48000 Hz, paso Q24 = 15414067, 3000 entradas, 3265 salidas
+build/rsm_16k: 16000 -> 32000 Hz, paso Q24 = 8388608, 2000 entradas, 3998 salidas
+build/rsm_baja: 44100 -> 32000 Hz, paso Q24 = 23121101, 2000 entradas, 1451 salidas
+build/rsm_x4: 8000 -> 32000 Hz, paso Q24 = 4194304, 1000 entradas, 3996 salidas
+core  44k  p_in=100 p_out=100  RESULTADO:    OK (0 errores)
+core  44k  p_in=60 p_out=40  RESULTADO:    OK (0 errores)
+core  44k  p_in=30 p_out=90  RESULTADO:    OK (0 errores)
+mm    44k                    RESULTADO:    OK (0 errores)
+core  16k  p_in=100 p_out=100  RESULTADO:    OK (0 errores)
+core  16k  p_in=60 p_out=40  RESULTADO:    OK (0 errores)
+core  16k  p_in=30 p_out=90  RESULTADO:    OK (0 errores)
+mm    16k                    RESULTADO:    OK (0 errores)
+core  baja  p_in=100 p_out=100  RESULTADO:    OK (0 errores)
+core  baja  p_in=60 p_out=40  RESULTADO:    OK (0 errores)
+core  baja  p_in=30 p_out=90  RESULTADO:    OK (0 errores)
+mm    baja                    RESULTADO:    OK (0 errores)
+core  x4  p_in=100 p_out=100  RESULTADO:    OK (0 errores)
+core  x4  p_in=60 p_out=40  RESULTADO:    OK (0 errores)
+core  x4  p_in=30 p_out=90  RESULTADO:    OK (0 errores)
+mm    x4                    RESULTADO:    OK (0 errores)
+== 16 de 16 pruebas OK
+
+# Pruebas de mutacion (errores introducidos a proposito en remuestreo_core.v; los 4 casos,
+# p_in=60 p_out=40). Un buen testbench debe detectarlos todos salvo los equivalentes.
+M1 corrimiento de la fraccion >>>7 en vez de >>>8: 9692 errores   -> detectado
+M2 fase con error de 1 LSB al consumir:             490 errores    -> detectado
+M3 bits de fraccion equivocados (fase[22:15]):      9674 errores   -> detectado
+M4 corrimiento x0<-x1 roto:                         12708 errores  -> detectado
+M5 >>> cambiado por >> (aritmetico por logico):     0 errores      -> EQUIVALENTE: solo cambian
+   los bits [25:18] del producto, que se descartan al truncar la suma a 18 bits
+M6 canal R usa los datos de L:                      11938 errores  -> detectado

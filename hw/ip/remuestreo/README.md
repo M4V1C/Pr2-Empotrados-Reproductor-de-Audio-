@@ -5,9 +5,12 @@ Convierte la frecuencia de muestreo de las canciones a la del códec WM8731 (que
 `sw/niosv/src/remuestreo.c` y da los mismos resultados bit a bit.
 
 **Por qué está en hardware.** El Nios V/m es RV32I (sin multiplicador): los dos productos por
-trama costaban ~690 ciclos y a 48 kHz el Nios llegaba al 94 % de CPU sin alcanzar el tiempo
+trama costaban ~340 ciclos aun con `-O2` (de 1041 disponibles a 48 kHz); con `-O0` el Nios llegaba al 94 % de CPU sin alcanzar el tiempo
 real (ruido y canción lenta). Medición y alternativas: `docs/metricas/metricas.tex`, sección
 "Perfilado del Nios V y partición del remuestreo".
+
+Documento completo del módulo (algoritmo, arquitectura, registros, diagramas de tiempo,
+verificación y resultados): [`docs/modulo-remuestreo.md`](../../../docs/modulo-remuestreo.md).
 
 ## Archivos
 

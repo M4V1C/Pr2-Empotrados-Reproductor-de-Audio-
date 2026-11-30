@@ -623,6 +623,99 @@ Total FPGA (mW) & 579.6 & 620.3 & 701.7 \\
         FIFO del códec.
 \end{itemize}
 
+
+\section{Discusión de la partición hardware/software (T8.3)}
+El sistema tiene tres elementos de procesamiento con propiedades muy distintas, y cada función
+se asignó al que mejor cumple su restricción dominante (tiempo real, cantidad de cómputo o
+complejidad):
+\begin{itemize}
+  \item \textbf{HPS (2 Cortex-A9 a \SI{800}{\mega\hertz}, Linux):} mucho cómputo y un sistema
+        operativo con controladores de SD y FAT, pero \emph{sin} garantías de tiempo real:
+        el programa duerme \SI{10}{\milli\second} por vuelta y el planificador puede retrasarlo.
+  \item \textbf{Nios V/m (\SI{50}{\mega\hertz}, sin sistema operativo):} determinista y con
+        acceso directo a los periféricos, pero lento: RV32I sin multiplicador ni caché, con
+        1041 ciclos por trama a \SI{48}{\kilo\hertz}.
+  \item \textbf{Lógica de la FPGA:} paralela y con latencia fija; cada función cuesta área y
+        tiempo de diseño y verificación.
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{5.3cm} >{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+Función & Dónde & Por qué & Costo / evidencia \\
+\midrule
+SD, FAT, WAV, metadatos, lista & HPS (Linux) & Lo exige el enunciado; el sistema operativo
+  ya trae SD y FAT, y nada de esto es de tiempo real & 0 recursos de FPGA; el buffer de
+  \SI{1}{\second} a 8\,kHz (8192 tramas) cubre de sobra el sueño de \SI{10}{\milli\second} \\
+Alimentar la FIFO del códec & Nios (sin SO) & Tiempo real duro: la FIFO dura
+  \SI{2.67}{\milli\second} a 48\,kHz; Linux no lo garantiza & 0 underruns en 83 min \\
+Comunicación HPS--Nios & \texttt{shm\_ram} en la FPGA & Latencia fija, sin cachés ni
+  coherencia, accesible desde los dos buses; con la DDR del HPS haría falta el puente
+  f2h y manejar la coherencia & 64 M10K (31\,\% de los usados), 14 mW; obliga a palabras
+  atómicas (\texttt{OLD\_DATA}) \\
+FIR pasa-bajos & HW (\texttt{audio\_dsp}, P1) & Obligatorio en HDL; 32 tomas $\times$ 2
+  canales = 64 productos por trama, imposible con \texttt{\_\_mulsi3} en el presupuesto &
+  667 ALMs, 1 DSP, 67 ciclos por trama \\
+Pasa-banda y eco & SW (Nios) & Caben en el presupuesto (260 y 145 ciclos de 1041) y no
+  cuestan lógica; el eco necesita \SI{100}{\milli\second} de memoria
+  (\SI{17.6}{\kilo\byte}) que ya está en la RAM del Nios & 0 ALMs; 59 y 48\,\% de CPU a
+  44,1\,kHz \\
+Volumen & HW (\texttt{GAIN}) + SW (ADC) & Multiplicar cada muestra es cómputo por trama
+  (hardware); leer el potenciómetro y suavizarlo es control lento cada \SI{10}{\milli\second}
+  (software) & 2 DSP; 0 ciclos por trama \\
+MM:SS en 7 segmentos & HW (\texttt{audio\_dsp}) & Cuenta tramas reales al pasar por el
+  filtro: exacto sin importar la carga del Nios & 86 ALMs; HEX = VGA verificado \\
+Remuestreo & HW (\texttt{remuestreo\_0}) & Medido: 340 ciclos por trama en software
+  (un tercio del presupuesto); en HW, 2 productos por ciclo & 91 ALMs, 2 DSP, 2 mW; CPU
+  67 $\to$ 35\,\% \\
+Pantalla & HW (Character Buffer) + SW & Modo texto: 8 KB de memoria. Un framebuffer de
+  $640\times480\times16$ bits (4.9 Mbit) no cabe en la FPGA (4.07 Mbit en total) & 126 ALMs,
+  9 M10K; el Nios solo escribe los caracteres que cambian \\
+Botones & HW (PIO, IRQ) + SW (ISR) & Lo exige el enunciado; la ISR solo encola el flanco &
+  flanco $\to$ evento 4--77\,\textmu s \\
+\bottomrule
+\end{tabular}
+\caption{Asignación de funciones y su justificación.}
+\end{table}
+
+\subsection*{Lo que enseñaron las mediciones}
+\begin{enumerate}
+  \item \textbf{Primero optimizar el software, después mover a hardware.} El síntoma (94\,\%
+        de CPU, ruido) sugería que faltaba hardware, pero la primera causa era compilar con
+        \texttt{-O0}: \texttt{-O2} redujo la CPU 2.6$\times$ sin tocar la FPGA. Mover algo a
+        hardware sin ese paso habría ocultado el problema real y habría dado una justificación
+        equivocada.
+  \item \textbf{El criterio para ir a hardware es el costo por trama, no la complejidad.} Las
+        funciones que hacen un cálculo por cada muestra con multiplicaciones (FIR, ganancia,
+        interpolación) terminaron en hardware porque el Nios no tiene multiplicador. Las
+        funciones lentas o de control (potenciómetro, pantalla, protocolo con el HPS) quedaron
+        en software, donde cambiarlas es barato. El pasa-banda es la frontera: con
+        260 ciclos por trama cabe hoy, pero un ecualizador de 5 bandas costaría unas cinco
+        veces eso y obligaría a hacerlo en hardware.
+  \item \textbf{Un acelerador alimentado por el procesador rinde menos de lo que promete} (ley
+        de Amdahl). C1 quitó los productos, pero el Nios sigue moviendo cada trama por el bus;
+        por eso la CPU bajó de 67 a 35\,\% y no a cerca de 0. C2 (el mismo núcleo entre FIFOs,
+        sin el Nios) es el paso siguiente si hiciera falta más margen.
+  \item \textbf{En la FPGA, la memoria y la estática dominan.} Los dos módulos propios son el
+        21\,\% de la lógica pero solo $\sim$\SI{9}{\milli\watt}; la RAM del Nios y la RAM
+        compartida son el 95\,\% de los bits, y la potencia estática es el 60\,\% de la FPGA.
+        Mover más funciones a hardware tiene un costo energético marginal frente al HPS
+        (\SI{1.39}{\watt} de modelo).
+  \item \textbf{Liberar CPU no es ahorrar energía en este diseño.} El Nios sondea la FIFO sin
+        dormir, así que conmuta igual al 35 que al 67\,\%. El remuestreo en hardware compró
+        \emph{margen de tiempo real} (calidad de audio), no energía. Para ahorrar habría que
+        dormir el Nios (\texttt{wfi}) hasta la interrupción de la FIFO del códec.
+  \item \textbf{La interfaz entre dominios es parte de la partición.} La única falla que
+        apareció en la integración final no estaba en ningún módulo, sino en la RAM compartida:
+        con \texttt{DONT\_CARE} una lectura simultánea a una escritura daba basura y se perdían
+        tramas. La lógica de los dos lados era correcta (la simulación con el código real lo
+        mostró); la suposición de que una palabra de 32 bits es atómica dependía de un parámetro
+        del hardware.
+\end{enumerate}
+
 \section{Observaciones}
 \begin{itemize}
   \item Fase 1: la RAM del Nios es el 99.7\,\% de la memoria usada. El presupuesto
