@@ -55,6 +55,8 @@ Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
   & \num{4256} (13\,\%) & \num{6801} & \num{2629120} (65\,\%) & 327 (82\,\%) & 3 & 205 \\
 C1 — + VGA (texto 80$\times$60), \texttt{remuestreo\_0} & \texttt{fix/cierre-soc}
   & \num{4734} (15\,\%) & \num{7523} & \num{2697856} (66\,\%) & 336 (85\,\%) & 5 & 234 \\
+Final — sin \texttt{audio\_rom}; hold cerrado (ver texto) & \texttt{fix/cierre-soc}
+  & \num{4622} (14\,\%) & \num{7446} & \num{1649280} (41\,\%) & 208 (52\,\%) & 5 & 234 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
@@ -94,6 +96,19 @@ en \texttt{CLOCK\_50} (modelos \emph{Slow} 85C y 0C). Se identifica el camino co
 \texttt{quartus\_sta -t tools/report\_hold.tcl}. La tarjeta funciona, pero el diseño
 final debe cerrar con todos los slacks positivos. Los slacks negativos de los paneles
 de la DDR3 marcados \emph{Before Calibration} son esperados.
+
+\subsection*{Cierre del hold en la compilación final}
+El camino ARM $\to$ \texttt{shm\_ram} por el puente LW tenía hold negativo de decenas de
+picosegundos que cambiaba entre compilaciones ($-0.066$, $-0.008$, $+0.18$, $-0.034$\,ns).
+Con los dos modelos (\texttt{tools/report\_hold.tcl}) aparecieron dos tramos: en la esquina
+lenta, de los flip-flops del puente dentro del HPS al adaptador de ráfaga (el reloj llega
+$\sim$\SI{0.8}{\nano\second} más tarde a la FPGA que al bloque duro); en la rápida, del
+adaptador a los registros de entrada de la M10K (19 caminos). Se agregó en
+\texttt{de1\_soc.sdc} un \texttt{set\_min\_delay 0.2} para esos caminos \emph{solo dentro
+de \texttt{quartus\_fit}}: el Fitter agrega más retardo y el análisis final usa el requisito
+real. Resultado (sin cambiar el diseño): hold de \texttt{CLOCK\_50} $+0.168$ (lenta, 85\,°C),
+$+0.124$ (lenta, 0\,°C), $+0.129$ (rápida, 85\,°C) y $+0.074$\,ns (rápida, 0\,°C); setup
+$+7.90$\,ns.
 
 \section{Desglose de la memoria en bloque (fase 1)}
 

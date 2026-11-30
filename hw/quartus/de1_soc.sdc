@@ -43,3 +43,26 @@ set_false_path -from [get_ports {ADC_DOUT}]
 # mismo reloj y viaja junto a los datos: con 40 ns de periodo el margen es
 # enorme, asi que no se analizan como las demas E/S lentas.
 set_false_path -to [get_ports {VGA_R[*] VGA_G[*] VGA_B[*] VGA_CLK VGA_HS VGA_VS VGA_BLANK_N VGA_SYNC_N}]
+
+# ---------------------------------------------------------------------------------------------
+# Hold en la frontera HPS -> FPGA -> shm_ram (sobrerrestriccion SOLO para el Fitter)
+#
+# tools/report_hold.tcl mostro dos familias de caminos con hold negativo por decenas de ps:
+#   1. esquina lenta: flip-flops de salida del puente LW dentro del bloque duro del HPS
+#      (hps2fpga_light_weight~FF_*) -> registro de entrada del adaptador de rafaga de shm_ram.
+#      El reloj llega ~0,8 ns mas tarde al registro de la FPGA que al flip-flop del HPS (sesgo
+#      de la red de reloj del bloque duro) y el dato recorre un camino corto.
+#   2. esquina rapida: adaptador de rafaga -> registros de entrada del puerto B de la M10K de
+#      shm_ram (portb_datain_reg).
+# "Optimize Hold Timing: All Paths" ya esta activo, pero el Fitter se queda corto por su propia
+# estimacion (el resultado cambiaba de una compilacion a otra: -0,008 / +0,18 / -0,034 ns).
+# Solucion estandar: exigirle al Fitter 0,2 ns de margen extra en esos caminos (set_min_delay
+# reemplaza la relacion de hold de 0 ns por 0,2 ns) para que agregue mas retardo de ruteo.
+# Solo aplica dentro de quartus_fit: el analisis final (quartus_sta) usa la restriccion real y
+# reporta la holgura que quedo. El setup sobra (+7,6 ns), asi que el retardo extra no lo afecta.
+# ---------------------------------------------------------------------------------------------
+if {$::quartus(nameofexecutable) == "quartus_fit"} {
+    set_min_delay 0.2 -from [get_keepers {*fpga_interfaces|hps2fpga_light_weight~FF_*}]
+    set_min_delay 0.2 -from [get_keepers {*shm_ram_s2_burst_adapter*}] \
+                      -to   [get_keepers {*shm_ram|altsyncram*}]
+}
