@@ -287,6 +287,78 @@ procesador sin caché). Es el límite de la granularidad fina descrito arriba, a
 medido; el siguiente paso es perfilar ese camino antes de decidir entre optimizarlo,
 C2 o A.
 
+\subsection*{Causa principal: el programa del Nios se compilaba sin optimizar}
+Al perfilar el camino se encontró que \texttt{niosv-app} genera el proyecto CMake con
+\texttt{CMAKE\_BUILD\_TYPE=Debug}: las banderas eran \texttt{-g
+-fstack-protector-strong -march=rv32i}, \emph{sin} \texttt{-O}, es decir
+\texttt{-O0}. Sin optimizar, cada variable vive en la pila y cada uso es una carga o
+un almacenamiento; en un Nios sin caché, cada uno es una transacción en el bus, igual
+que cada instrucción que se trae de la RAM. Todas las mediciones anteriores de esta
+sección son a \texttt{-O0}. Se cambió \texttt{scripts/build-sw} a
+\texttt{RelWithDebInfo} (\texttt{-O2 -g}; el \texttt{-g} no cuesta en ejecución).
+Sin cambios de hardware:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l l r r r r@{}}
+\toprule
+Canción & Remuestreo & Sin filtro & FIR (HW) & Pasa-banda (SW) & Eco (SW) \\
+\midrule
+8\,kHz                    & no se usa     &  8\,\% &  9\,\% & 12\,\% & 10\,\% \\
+16\,kHz $\to$ 32\,kHz     & HW (C1)       & 19\,\% & 20\,\% & 27\,\% & 24\,\% \\
+44.1\,kHz $\to$ 48\,kHz   & HW (C1)       & 35\,\% & 36\,\% & 59\,\% & 48\,\% \\
+\midrule
+16\,kHz $\to$ 32\,kHz     & SW (SW7 arriba) & 42\,\% & 44\,\% & 51\,\% & 47\,\% \\
+44.1\,kHz $\to$ 48\,kHz   & SW (SW7 arriba) & 67\,\% & 72\,\% & 90\,\% & 80\,\% \\
+\bottomrule
+\end{tabular}
+\caption{CPU de audio del Nios medida en la tarjeta con \texttt{-O2}. Con el
+remuestreo en HW todas las combinaciones suenan limpias. A \texttt{-O0}: 16\,\% a
+8\,kHz sin filtro y $\sim$90\,\% a 44.1\,kHz con el remuestreo en HW.}
+\end{table}
+
+\paragraph{Modelo de costo.} Los filtros de software se aplican a cada trama de
+\emph{entrada}, así que su costo por trama sale de la diferencia de CPU entre columnas:
+\[
+c_{\text{filtro}} = \frac{\Delta\text{CPU}\cdot 50\,\text{MHz}}{f_{s,\text{entrada}}}
+\]
+El pasa-banda cuesta 250, 250 y 272 ciclos por trama (8, 16 y 44.1\,kHz) y el eco 125,
+156 y 147: casi constante, como se espera de un costo por muestra. El camino base
+(anillo, \texttt{audio\_dsp}, remuestreador y códec) cuesta $\sim$365 ciclos por trama
+de salida a 48\,kHz. El peor caso medido (pasa-banda a 44.1\,kHz, 59\,\%) deja
+$\sim$40\,\% de margen.
+
+El FIR en hardware detiene al Nios 67 ciclos por trama de entrada (\texttt{waitrequest}),
+lo que predice $+2.1\,\%$ a 16\,kHz y $+5.9\,\%$ a 44.1\,kHz. Con el remuestreo en
+software se mide $+2\,\%$ y $+5\,\%$, de acuerdo con la predicción; con el remuestreo en
+hardware se mide solo $+1\,\%$ en las tres frecuencias. Esa diferencia queda sin
+explicar (una posibilidad, no verificada, es que parte de la espera se solape con
+otros accesos al bus en el camino con \texttt{remuestreo\_0}).
+
+\paragraph{Aporte del acelerador, ya sin el efecto del compilador.} Comparando las
+filas HW y SW con el mismo \texttt{-O2}, la interpolación en software cuesta
+$(67-35)\,\% \cdot 50\,\text{MHz} / 48\,000 \approx 333$ ciclos por trama de salida a
+44.1\,kHz y $(42-19)\,\% \cdot 50\,\text{MHz} / 32\,000 \approx 359$ a 16\,kHz;
+C1 los elimina. Sin filtro el software todavía alcanza (67\,\%), pero con el pasa-banda
+llega a 90\,\%, sin margen; con C1 el mismo caso queda en 59\,\%.
+
+\paragraph{Conclusiones para la partición.}
+\begin{itemize}
+  \item La optimización del compilador (2.6$\times$ a 44.1\,kHz) pesó más que el
+        acelerador; sin ella, ni C1 alcanzaba. Lección de método: perfilar con las
+        mismas banderas con las que corre el sistema.
+  \item Las dos medidas se complementan: \texttt{-O2} reduce el costo de todo el
+        camino 2.6$\times$, y C1 quita $\sim$340 ciclos por trama de salida (1.9$\times$
+        a 44.1\,kHz sin filtro); solo con ambas el peor caso tiene margen.
+  \item Con \texttt{-O2}, C1 basta para el tiempo real con los tres filtros. C2 queda
+        como trabajo futuro: eliminaría el movimiento de datos del Nios, pero ya no es
+        necesario para cumplir.
+  \item El pasa-banda es el filtro de software más caro ($\sim$260 ciclos por trama);
+        un ecualizador de 5 bandas en el Nios costaría del orden de cinco veces eso por
+        trama y no cabría a 44.1\,kHz, lo que justifica hacerlo en hardware.
+\end{itemize}
+
 \section{Observaciones}
 \begin{itemize}
   \item Fase 1: la RAM del Nios es el 99.7\,\% de la memoria usada. El presupuesto
