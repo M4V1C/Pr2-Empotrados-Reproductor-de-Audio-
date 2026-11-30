@@ -108,6 +108,19 @@ add_interface audio_dsp_hex conduit end
 set_interface_property audio_dsp_hex EXPORT_OF audio_dsp_0.hex
 
 # ---------------------------------------------------------------------
+# Remuestreador en hardware (hw/ip/remuestreo, opcion C1; fix/cierre-soc)
+# El Nios V/m (RV32I, sin multiplicador) no alcanzaba a interpolar 44,1 -> 48 kHz en
+# tiempo real (94 % de CPU medido). remuestreo_mm hace los dos productos por trama en
+# bloques DSP; el Nios solo escribe entradas y lee salidas. Ver docs/metricas/metricas.tex.
+# Esclavo de 32 B (8 palabras) en 0x30140 (hueco libre despues del ADC).
+# ---------------------------------------------------------------------
+add_instance remuestreo_0 remuestreo_mm
+add_connection clk_50.clk       remuestreo_0.clock
+add_connection clk_50.clk_reset remuestreo_0.reset
+add_connection cpu.data_manager remuestreo_0.avalon_slave
+set_connection_parameter_value cpu.data_manager/remuestreo_0.avalon_slave baseAddress 0x00030140
+
+# ---------------------------------------------------------------------
 # Fase 2b: PIO (altera_avalon_pio). Registros (offset en bytes):
 #   +0x0 data  +0x4 direction  +0x8 interruptmask  +0xC edgecapture
 # ---------------------------------------------------------------------

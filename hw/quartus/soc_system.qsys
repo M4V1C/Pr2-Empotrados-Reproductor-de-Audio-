@@ -13,7 +13,7 @@
    {
       datum _sortIndex
       {
-         value = "13";
+         value = "14";
          type = "int";
       }
    }
@@ -21,7 +21,7 @@
    {
       datum _sortIndex
       {
-         value = "9";
+         value = "10";
          type = "int";
       }
    }
@@ -37,7 +37,7 @@
    {
       datum _sortIndex
       {
-         value = "8";
+         value = "9";
          type = "int";
       }
    }
@@ -45,7 +45,7 @@
    {
       datum _sortIndex
       {
-         value = "14";
+         value = "19";
          type = "int";
       }
    }
@@ -53,7 +53,7 @@
    {
       datum _sortIndex
       {
-         value = "10";
+         value = "11";
          type = "int";
       }
    }
@@ -77,7 +77,7 @@
    {
       datum _sortIndex
       {
-         value = "11";
+         value = "12";
          type = "int";
       }
    }
@@ -101,7 +101,7 @@
    {
       datum _sortIndex
       {
-         value = "5";
+         value = "6";
          type = "int";
       }
    }
@@ -109,7 +109,7 @@
    {
       datum _sortIndex
       {
-         value = "7";
+         value = "8";
          type = "int";
       }
    }
@@ -117,7 +117,15 @@
    {
       datum _sortIndex
       {
-         value = "6";
+         value = "7";
+         type = "int";
+      }
+   }
+   element remuestreo_0
+   {
+      datum _sortIndex
+      {
+         value = "5";
          type = "int";
       }
    }
@@ -125,7 +133,39 @@
    {
       datum _sortIndex
       {
-         value = "12";
+         value = "13";
+         type = "int";
+      }
+   }
+   element vga_char_0
+   {
+      datum _sortIndex
+      {
+         value = "16";
+         type = "int";
+      }
+   }
+   element vga_ctrl_0
+   {
+      datum _sortIndex
+      {
+         value = "18";
+         type = "int";
+      }
+   }
+   element vga_fifo_0
+   {
+      datum _sortIndex
+      {
+         value = "17";
+         type = "int";
+      }
+   }
+   element video_pll_0
+   {
+      datum _sortIndex
+      {
+         value = "15";
          type = "int";
       }
    }
@@ -192,6 +232,11 @@
  <interface
    name="sw"
    internal="pio_sw.external_connection"
+   type="conduit"
+   dir="end" />
+ <interface
+   name="vga"
+   internal="vga_ctrl_0.external_interface"
    type="conduit"
    dir="end" />
  <module name="adc_0" kind="altera_up_avalon_adc" version="18.0" enabled="1">
@@ -293,7 +338,7 @@
   <parameter name="AUTO_DEVICE_SPEEDGRADE" value="6" />
   <parameter name="AUTO_PLATFORM_IRQ_RX_INTERRUPTS_USED" value="3" />
   <parameter name="clockFrequency" value="50000000" />
-  <parameter name="dataSlaveMapParam"><![CDATA[<address-map><slave name='nios_ram.s1' start='0x0' end='0x20000' type='altera_avalon_onchip_memory2.s1' /><slave name='shm_ram.s1' start='0x20000' end='0x30000' type='altera_avalon_onchip_memory2.s1' /><slave name='jtag_uart.avalon_jtag_slave' start='0x30000' end='0x30008' type='altera_avalon_jtag_uart.avalon_jtag_slave' /><slave name='cpu.timer_sw_agent' start='0x30040' end='0x30080' type='intel_niosv_m.timer_sw_agent' /><slave name='pio_key.s1' start='0x30080' end='0x30090' type='altera_avalon_pio.s1' /><slave name='pio_sw.s1' start='0x30090' end='0x300A0' type='altera_avalon_pio.s1' /><slave name='pio_ledr.s1' start='0x300A0' end='0x300B0' type='altera_avalon_pio.s1' /><slave name='audio_0.avalon_audio_slave' start='0x30100' end='0x30110' type='altera_up_avalon_audio.avalon_audio_slave' /><slave name='av_config_0.avalon_av_config_slave' start='0x30110' end='0x30120' type='altera_up_avalon_audio_and_video_config.avalon_av_config_slave' /><slave name='adc_0.adc_slave' start='0x30120' end='0x30140' type='altera_up_avalon_adc.adc_slave' /><slave name='audio_dsp_0.avalon_slave' start='0x30200' end='0x30300' type='audio_dsp.avalon_slave' /><slave name='cpu.dm_agent' start='0x40000' end='0x50000' type='intel_niosv_m.dm_agent' /><slave name='audio_rom.s1' start='0x80000' end='0xA0000' type='altera_avalon_onchip_memory2.s1' /></address-map>]]></parameter>
+  <parameter name="dataSlaveMapParam"><![CDATA[<address-map><slave name='nios_ram.s1' start='0x0' end='0x20000' type='altera_avalon_onchip_memory2.s1' /><slave name='shm_ram.s1' start='0x20000' end='0x30000' type='altera_avalon_onchip_memory2.s1' /><slave name='jtag_uart.avalon_jtag_slave' start='0x30000' end='0x30008' type='altera_avalon_jtag_uart.avalon_jtag_slave' /><slave name='cpu.timer_sw_agent' start='0x30040' end='0x30080' type='intel_niosv_m.timer_sw_agent' /><slave name='pio_key.s1' start='0x30080' end='0x30090' type='altera_avalon_pio.s1' /><slave name='pio_sw.s1' start='0x30090' end='0x300A0' type='altera_avalon_pio.s1' /><slave name='pio_ledr.s1' start='0x300A0' end='0x300B0' type='altera_avalon_pio.s1' /><slave name='audio_0.avalon_audio_slave' start='0x30100' end='0x30110' type='altera_up_avalon_audio.avalon_audio_slave' /><slave name='av_config_0.avalon_av_config_slave' start='0x30110' end='0x30120' type='altera_up_avalon_audio_and_video_config.avalon_av_config_slave' /><slave name='adc_0.adc_slave' start='0x30120' end='0x30140' type='altera_up_avalon_adc.adc_slave' /><slave name='remuestreo_0.avalon_slave' start='0x30140' end='0x30160' type='remuestreo_mm.avalon_slave' /><slave name='audio_dsp_0.avalon_slave' start='0x30200' end='0x30300' type='audio_dsp.avalon_slave' /><slave name='vga_char_0.avalon_char_control_slave' start='0x30300' end='0x30308' type='altera_up_avalon_video_character_buffer_with_dma.avalon_char_control_slave' /><slave name='cpu.dm_agent' start='0x40000' end='0x50000' type='intel_niosv_m.dm_agent' /><slave name='vga_char_0.avalon_char_buffer_slave' start='0x50000' end='0x52000' type='altera_up_avalon_video_character_buffer_with_dma.avalon_char_buffer_slave' /><slave name='audio_rom.s1' start='0x80000' end='0xA0000' type='altera_avalon_onchip_memory2.s1' /></address-map>]]></parameter>
   <parameter name="deviceFamily" value="Cyclone V" />
   <parameter name="enableAvalonInterface" value="false" />
   <parameter name="enableDebug" value="true" />
@@ -933,6 +978,7 @@
   <parameter name="simDrivenValue" value="0" />
   <parameter name="width" value="10" />
  </module>
+ <module name="remuestreo_0" kind="remuestreo_mm" version="1.0" enabled="1" />
  <module
    name="shm_ram"
    kind="altera_avalon_onchip_memory2"
@@ -965,6 +1011,57 @@
   <parameter name="useShallowMemBlocks" value="false" />
   <parameter name="writable" value="true" />
  </module>
+ <module
+   name="vga_char_0"
+   kind="altera_up_avalon_video_character_buffer_with_dma"
+   version="18.0"
+   enabled="1">
+  <parameter name="AUTO_CLK_CLOCK_RATE" value="50000000" />
+  <parameter name="AUTO_DEVICE_FAMILY" value="Cyclone V" />
+  <parameter name="color_bits" value="1-bit" />
+  <parameter name="enable_transparency" value="false" />
+  <parameter name="resolution" value="80 x 60" />
+  <parameter name="vga_device" value="On-board VGA DAC" />
+ </module>
+ <module
+   name="vga_ctrl_0"
+   kind="altera_up_avalon_video_vga_controller"
+   version="18.0"
+   enabled="1">
+  <parameter name="AUTO_CLK_CLOCK_RATE" value="25000000" />
+  <parameter name="AUTO_DEVICE_FAMILY" value="Cyclone V" />
+  <parameter name="board" value="DE1-SoC" />
+  <parameter name="device" value="VGA Connector" />
+  <parameter name="resolution" value="VGA 640x480" />
+  <parameter name="underflow_flag" value="false" />
+ </module>
+ <module
+   name="vga_fifo_0"
+   kind="altera_up_avalon_video_dual_clock_buffer"
+   version="18.0"
+   enabled="1">
+  <parameter name="AUTO_CLOCK_STREAM_IN_CLOCK_RATE" value="50000000" />
+  <parameter name="AUTO_CLOCK_STREAM_OUT_CLOCK_RATE" value="25000000" />
+  <parameter name="AUTO_DEVICE_FAMILY" value="Cyclone V" />
+  <parameter name="color_bits" value="10" />
+  <parameter name="color_planes" value="3" />
+ </module>
+ <module
+   name="video_pll_0"
+   kind="altera_up_avalon_video_pll"
+   version="18.0"
+   enabled="1">
+  <parameter name="AUTO_DEVICE" value="5CSEMA5F31C6" />
+  <parameter name="AUTO_DEVICE_SPEEDGRADE" value="6" />
+  <parameter name="camera">5MP Digital Camera (THDB_D5M)</parameter>
+  <parameter name="device_family" value="Cyclone V" />
+  <parameter name="gui_refclk" value="50.0" />
+  <parameter name="gui_resolution" value="VGA 640x480" />
+  <parameter name="lcd">7" LCD on VEEK-MT and MTL/MTL2 Modules</parameter>
+  <parameter name="lcd_clk_en" value="false" />
+  <parameter name="vga_clk_en" value="true" />
+  <parameter name="video_in_clk_en" value="false" />
+ </module>
  <connection
    kind="avalon"
    version="25.1"
@@ -996,6 +1093,24 @@
    kind="avalon"
    version="25.1"
    start="cpu.data_manager"
+   end="vga_char_0.avalon_char_buffer_slave">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x00050000" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="cpu.data_manager"
+   end="vga_char_0.avalon_char_control_slave">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x00030300" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="cpu.data_manager"
    end="jtag_uart.avalon_jtag_slave">
   <parameter name="arbitrationPriority" value="1" />
   <parameter name="baseAddress" value="0x00030000" />
@@ -1008,6 +1123,15 @@
    end="audio_dsp_0.avalon_slave">
   <parameter name="arbitrationPriority" value="1" />
   <parameter name="baseAddress" value="0x00030200" />
+  <parameter name="defaultConnection" value="false" />
+ </connection>
+ <connection
+   kind="avalon"
+   version="25.1"
+   start="cpu.data_manager"
+   end="remuestreo_0.avalon_slave">
+  <parameter name="arbitrationPriority" value="1" />
+  <parameter name="baseAddress" value="0x00030140" />
   <parameter name="defaultConnection" value="false" />
  </connection>
  <connection
@@ -1096,6 +1220,16 @@
   <parameter name="baseAddress" value="0x0000" />
   <parameter name="defaultConnection" value="false" />
  </connection>
+ <connection
+   kind="avalon_streaming"
+   version="25.1"
+   start="vga_char_0.avalon_char_source"
+   end="vga_fifo_0.avalon_dc_buffer_sink" />
+ <connection
+   kind="avalon_streaming"
+   version="25.1"
+   start="vga_fifo_0.avalon_dc_buffer_source"
+   end="vga_ctrl_0.avalon_vga_sink" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="cpu.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="jtag_uart.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="pio_key.clk" />
@@ -1104,6 +1238,7 @@
  <connection kind="clock" version="25.1" start="clk_50.clk" end="audio_0.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="av_config_0.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="adc_0.clk" />
+ <connection kind="clock" version="25.1" start="clk_50.clk" end="vga_char_0.clk" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="nios_ram.clk1" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="shm_ram.clk1" />
  <connection kind="clock" version="25.1" start="clk_50.clk" end="audio_rom.clk1" />
@@ -1112,6 +1247,16 @@
    version="25.1"
    start="clk_50.clk"
    end="audio_dsp_0.clock" />
+ <connection
+   kind="clock"
+   version="25.1"
+   start="clk_50.clk"
+   end="remuestreo_0.clock" />
+ <connection
+   kind="clock"
+   version="25.1"
+   start="clk_50.clk"
+   end="vga_fifo_0.clock_stream_in" />
  <connection
    kind="clock"
    version="25.1"
@@ -1133,6 +1278,21 @@
    start="clk_50.clk"
    end="audio_pll_0.ref_clk" />
  <connection
+   kind="clock"
+   version="25.1"
+   start="clk_50.clk"
+   end="video_pll_0.ref_clk" />
+ <connection
+   kind="clock"
+   version="25.1"
+   start="video_pll_0.vga_clk"
+   end="vga_ctrl_0.clk" />
+ <connection
+   kind="clock"
+   version="25.1"
+   start="video_pll_0.vga_clk"
+   end="vga_fifo_0.clock_stream_out" />
+ <connection
    kind="interrupt"
    version="25.1"
    start="cpu.platform_irq_rx"
@@ -1151,6 +1311,11 @@
    version="25.1"
    start="clk_50.clk_reset"
    end="audio_pll_0.ref_reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="video_pll_0.ref_reset" />
  <connection kind="reset" version="25.1" start="clk_50.clk_reset" end="cpu.reset" />
  <connection
    kind="reset"
@@ -1162,6 +1327,11 @@
    version="25.1"
    start="clk_50.clk_reset"
    end="audio_dsp_0.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="remuestreo_0.reset" />
  <connection
    kind="reset"
    version="25.1"
@@ -1196,6 +1366,11 @@
    kind="reset"
    version="25.1"
    start="clk_50.clk_reset"
+   end="vga_char_0.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
    end="nios_ram.reset1" />
  <connection
    kind="reset"
@@ -1207,6 +1382,21 @@
    version="25.1"
    start="clk_50.clk_reset"
    end="audio_rom.reset1" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="clk_50.clk_reset"
+   end="vga_fifo_0.reset_stream_in" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="video_pll_0.reset_source"
+   end="vga_ctrl_0.reset" />
+ <connection
+   kind="reset"
+   version="25.1"
+   start="video_pll_0.reset_source"
+   end="vga_fifo_0.reset_stream_out" />
  <interconnectRequirement for="$system" name="qsys_mm.clockCrossingAdapter" value="HANDSHAKE" />
  <interconnectRequirement for="$system" name="qsys_mm.enableEccProtection" value="FALSE" />
  <interconnectRequirement for="$system" name="qsys_mm.insertDefaultSlave" value="FALSE" />
