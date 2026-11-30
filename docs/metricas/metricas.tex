@@ -21,7 +21,7 @@
 
 \title{Métricas de implementación del SoC\\\large Proyecto II CE-1113 — Reproductor de audio en DE1-SoC}
 \author{P2 — Integración del SoC}
-\date{Última actualización: 29 de noviembre de 2026 (fases 3b y 4)}
+\date{Última actualización: 29 de noviembre de 2026 (fases 3b y 4; perfilado del remuestreo)}
 
 \begin{document}
 \maketitle
@@ -51,8 +51,10 @@ Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
   & \num{3700} (12\,\%) & \num{5813} & \num{1056256} (26\,\%) & 135 (34\,\%) & 3 & 73 \\
 5a — + HPS (DDR3, h2f\_lw), \texttt{shm\_ram} 64 KiB doble puerto & \texttt{f5db98a}
   & \num{4033} (13\,\%) & \num{6399} & \num{1580544} (39\,\%) & 199 (50\,\%) & 3 & 201 \\
-3b/4 — + \texttt{audio\_rom} 128 KiB (temporal), ADC (8 canales), MCLK 12,288 MHz & por hacer
+3b/4 — + \texttt{audio\_rom} 128 KiB (temporal), ADC (8 canales), MCLK 12,288 MHz & \texttt{4fc8492}
   & \num{4256} (13\,\%) & \num{6801} & \num{2629120} (65\,\%) & 327 (82\,\%) & 3 & 205 \\
+C1 — + VGA (texto 80$\times$60), \texttt{remuestreo\_0} & \texttt{fix/cierre-soc}
+  & \num{4734} (15\,\%) & \num{7523} & \num{2697856} (66\,\%) & 336 (85\,\%) & 5 & 234 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
@@ -169,6 +171,121 @@ eso no aparece como reloj con Fmax en el análisis de tiempos.
         El tono se oye a la misma altura (La 440) en las cuatro; a 8\,kHz cambia el
         timbre (imágenes cerca de $8000-440$\,Hz que el filtro del DAC no elimina).
 \end{itemize}
+
+\section{Perfilado del Nios V y partición del remuestreo}
+\label{sec:remuestreo}
+
+\subsection*{Problema}
+Con el sistema completo (canciones desde la microSD por el HPS), las canciones de
+8\,kHz suenan limpias, pero las de 16 y 44.1\,kHz suenan con mucho ruido y además
+\emph{más lentas}: un segundo de la canción dura más de un segundo real. El códec
+WM8731 con MCLK de \SI{12.288}{\mega\hertz} solo genera 8, 32 y 48\,kHz, así que el
+Nios convierte 16$\to$32\,kHz y 44.1$\to$48\,kHz por interpolación lineal
+(\texttt{sw/niosv/src/remuestreo.c}, fase en Q24, fracción de 8 bits). El Nios V/m
+es RV32I sin extensión M: cada producto $(x_1-x_0)\cdot f$ es un lazo de 8 sumas y
+desplazamientos, dos veces por trama (L y R).
+
+\subsection*{Instrumentación}
+Se agregaron dos medidas al lazo del Nios, en pantalla y en la terminal JTAG:
+\emph{FIFO códec vacía} (veces por segundo que la FIFO de salida de la IP de audio,
+de 128 tramas, se encontró vacía al ir a llenarla) y \emph{hueco} (mayor tiempo
+entre dos llenados). La FIFO dura $128/f_s$: \SI{16}{\milli\second} a 8\,kHz,
+\SI{4}{\milli\second} a 32\,kHz y \SI{2.67}{\milli\second} a 48\,kHz. El
+presupuesto a \SI{50}{\mega\hertz} es $50\cdot10^6/48\,000 = 1041$ ciclos por
+trama de salida.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l r r r l@{}}
+\toprule
+Caso (medido en la tarjeta) & CPU audio & FIFO vacía & Hueco máx. & Resultado \\
+\midrule
+ROM de prueba, 8\,kHz, sin remuestreo & 5\,\% & --- & --- & limpio \\
+SD, 44.1\,kHz $\to$ 48\,kHz, remuestreo en el Nios & 94\,\% & 182/s & \SI{872}{\micro\second} & ruido, lento \\
+\bottomrule
+\end{tabular}
+\caption{Perfilado del lazo de audio del Nios (\texttt{fix/cierre-soc}).}
+\end{table}
+
+\paragraph{Hipótesis descartada.} La primera hipótesis fue que la recomposición de
+la pantalla (cada \SI{100}{\milli\second}, $\sim$1000 celdas y divisiones por
+software) dejaba la FIFO sin atender. Se hizo que \texttt{ui\_actualizar()} cediera
+el turno al audio entre secciones (con SW7 para comparar). La medición la descarta:
+el hueco máximo (\SI{872}{\micro\second}) es menor que la duración de la FIFO a
+48\,kHz; el problema es de \emph{capacidad}, no de latencia.
+
+\paragraph{Desglose (estimado a partir de lo medido).} A 8\,kHz, 5\,\% de CPU
+equivale a $\sim$310 ciclos por trama para el camino sin remuestreo (leer la
+fuente, \texttt{audio\_dsp}, escribir al códec). A 48\,kHz, 94\,\% son
+$\sim$47\,M ciclos/s; restando \num{44100} tramas de entrada a $\sim$310 ciclos,
+la interpolación cuesta $\sim$690 ciclos por trama de salida. Además, cada acceso
+del Nios a un periférico cuesta decenas de ciclos (interfaz AXI$\to$Avalon, sin
+caché): escribir \texttt{SAMPLE\_IN} y leer \texttt{SAMPLE\_OUT} tomó 112 ciclos
+con el FIR activo, de los cuales 67 son el FIR. Conclusión: con la partición
+actual el Nios no alcanza el tiempo real a 48\,kHz; la FIFO se vacía (ruido) y las
+muestras se entregan tarde (la canción se estira).
+
+\subsection*{Alternativas de partición}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{3.3cm} p{6.2cm} r r@{}}
+\toprule
+Opción & Cambios & CPU Nios (est.) & Esfuerzo \\
+\midrule
+A. Remuestrear en el HPS &
+Módulo en C en el HPS antes del anillo; \texttt{LOAD} a 32/48\,kHz; regenerar
+coeficientes del FIR y parámetros de los filtros de SW para 32/48\,kHz; regrabar la
+SD. Sin cambios de hardware. & $\sim$30\,\% & 2--3\,h \\
+C1. Coprocesador de interpolación &
+Componente Avalon-MM nuevo: acumulador de fase Q24 y 2 multiplicadores
+($17\times8$, bloques DSP); el Nios empuja entradas y lee salidas. Testbench
+bit-exacto contra \texttt{rem\_interp()}. Sin cambios en el HPS ni en los filtros. &
+35--50\,\% & 3--4\,h \\
+C2. Remuestreador en el flujo &
+El remuestreador alimenta al códec por Avalon-ST, sin pasar por el Nios; FIFO de
+entrada; la IP de audio en modo \emph{streaming}; control de flujo entre dos tasas;
+tiempo y HEX contados en el hardware. & $\sim$20\,\% & 6--10\,h \\
+\bottomrule
+\end{tabular}
+\caption{Alternativas para quitar la interpolación del Nios. Las cifras de CPU son
+estimaciones a partir del desglose anterior y se reemplazan por las medidas.}
+\end{table}
+
+\paragraph{Discusión.} La operación repetitiva (dos productos por trama, \num{48000}
+veces por segundo) es la candidata natural para el hardware. Pero la granularidad
+importa: un acelerador pequeño que el Nios alimenta muestra por muestra (C1) elimina
+los productos y conserva los accesos al bus por trama, que en este sistema son caros;
+por eso C1 no llega a lo que daría C2 o mover el trabajo al HPS (A). Es la ley de
+Amdahl aplicada a la comunicación: lo que queda en el Nios después de acelerar es el
+movimiento de datos. C2 elimina también ese movimiento, a cambio de rediseñar la
+interfaz con el códec.
+
+\paragraph{Decisión.} Se implementa C1 de forma que sea el primer paso de C2: el
+núcleo del remuestreador (fase, registros $x_0$/$x_1$ e interpolación) es un módulo
+con interfaces Avalon-ST (\texttt{valid}/\texttt{ready}) a la entrada y a la salida,
+verificado una sola vez con su testbench. En C1 lo envuelve un adaptador Avalon-MM
+(registros para empujar entradas y leer salidas); en C2 el mismo núcleo se conecta,
+sin cambios, entre una FIFO de entrada y la interfaz Avalon-ST de la IP de audio.
+Si C1 no alcanza el margen esperado, A sigue disponible y no contradice a C1.
+
+\subsection*{Resultado de C1 (medido)}
+\texttt{remuestreo\_0} ocupa 90.5 ALMs, 117 registros y 2 bloques DSP (los dos
+multiplicadores); el diseño completo cumple tiempos (setup de \texttt{CLOCK\_50}
+\SI{+7.33}{\nano\second}, hold \SI{+0.18}{\nano\second}). Verificación aislada:
+\texttt{sim/run\_remuestreo.sh}, 16 de 16 pruebas, 0 diferencias bit a bit contra el
+código C del Nios.
+
+En la tarjeta, las canciones de 8 y 16\,kHz suenan limpias y la mejora a 44.1\,kHz es
+clara (se reconoce el material que antes era ruido), pero a 44.1\,kHz la CPU de audio
+sigue en $\sim$90\,\% (contra 94\,\% en software) y queda un zumbido menor: la FIFO del
+códec todavía se vacía. La estimación de 35--50\,\% fue demasiado optimista: quitar los
+productos casi no bajó la CPU, así que el costo por trama no estaba dominado por la
+multiplicación sino por el resto del camino (accesos al bus y lógica del lazo en un
+procesador sin caché). Es el límite de la granularidad fina descrito arriba, ahora
+medido; el siguiente paso es perfilar ese camino antes de decidir entre optimizarlo,
+C2 o A.
 
 \section{Observaciones}
 \begin{itemize}
