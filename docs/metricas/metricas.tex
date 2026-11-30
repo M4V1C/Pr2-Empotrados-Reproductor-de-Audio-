@@ -36,8 +36,9 @@ Reloj del sistema: \texttt{CLOCK\_50}, restringido a \SI{20}{\nano\second} en
 
 \begin{table}[h]
 \centering
-\small
-\begin{tabular}{@{}l l r r r r r r@{}}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{5.6cm} l r r r r r r@{}}
 \toprule
 Fase & Commit & ALMs & Registros & Bits de memoria & M10K & DSP & Pines \\
 \midrule
@@ -57,10 +58,63 @@ C1 — + VGA (texto 80$\times$60), \texttt{remuestreo\_0} & \texttt{fix/cierre-s
   & \num{4734} (15\,\%) & \num{7523} & \num{2697856} (66\,\%) & 336 (85\,\%) & 5 & 234 \\
 Final — sin \texttt{audio\_rom}; hold cerrado (ver texto) & \texttt{fix/cierre-soc}
   & \num{4622} (14\,\%) & \num{7446} & \num{1649280} (41\,\%) & 208 (52\,\%) & 5 & 234 \\
+Final — \texttt{shm\_ram} con \texttt{OLD\_DATA} (entrega) & \texttt{27fc890}
+  & \num{4613} (14\,\%) & \num{7453} & \num{1649280} (41\,\%) & 208 (52\,\%) & 5 & 234 \\
 \bottomrule
 \end{tabular}
 \caption{Flow Summary al cierre de cada fase.}
 \end{table}
+
+
+\section{Recursos del sistema final por bloque (T8.1)}
+Compilación de entrega (commit \texttt{27fc890}), \emph{Fitter Resource Utilization by
+Entity}. Los ALMs son los ``necesarios'' ($A-B+C$) con la jerarquía incluida; los dos
+módulos de hardware propios van en negrita.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+Bloque & ALMs & Registros & Bits de memoria & M10K & DSP \\
+\midrule
+\textbf{Sistema completo} & \num{4613} (14\,\%) & \num{7453} & \num{1649280} (41\,\%) & 208 (52\,\%) & 5 (6\,\%) \\
+\midrule
+\texttt{cpu} (Nios V/m y su depuración) & \num{1861.5} & \num{2469} & \num{2048} & 2 & 0 \\
+\texttt{nios\_ram} (128 KiB) & 32.8 & 3 & \num{1048576} & 128 & 0 \\
+\texttt{shm\_ram} (64 KiB, doble puerto) & 3.2 & 2 & \num{524288} & 64 & 0 \\
+\texttt{mm\_interconnect\_0} (bus del Nios) & 917.0 & \num{1169} & 0 & 0 & 0 \\
+\texttt{mm\_interconnect\_1} (puente LW del HPS) & 259.8 & 285 & 0 & 0 & 0 \\
+\textbf{\texttt{audio\_dsp\_0}} (P1) & \textbf{870.8} & \textbf{\num{1980}} & \textbf{512} & \textbf{1} & \textbf{3} \\
+\quad \texttt{fir\_pbajo} & 667.4 & \num{1736} & 512 & 1 & 1 \\
+\textbf{\texttt{remuestreo\_0}} (P2) & \textbf{91.4} & \textbf{116} & \textbf{0} & \textbf{0} & \textbf{2} \\
+\quad \texttt{remuestreo\_core} (Avalon-ST) & 69.5 & 90 & 0 & 0 & 2 \\
+\quad adaptador Avalon-MM (registros) & 21.9 & 26 & 0 & 0 & 0 \\
+\texttt{vga\_char\_0} + \texttt{vga\_ctrl\_0} + \texttt{vga\_fifo\_0} & 126.1 & 321 & \num{68736} & 9 & 0 \\
+\texttt{audio\_0} + \texttt{av\_config\_0} & 194.0 & 304 & \num{4096} & 2 & 0 \\
+\texttt{adc\_0} & 74.8 & 265 & 0 & 0 & 0 \\
+\texttt{jtag\_uart} & 59.9 & 113 & \num{1024} & 2 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{La memoria domina: \texttt{nios\_ram} y \texttt{shm\_ram} son el 95\,\% de los
+bits usados. Los módulos propios suman 962 ALMs (21\,\% de la lógica) y los 5 DSP.}
+\end{table}
+
+\paragraph{Costo de mover trabajo de software a hardware.}
+\begin{itemize}
+  \item \texttt{remuestreo\_0}: 91.4 ALMs (2\,\% del diseño), 2 DSP y
+        \SI{2.2}{\milli\watt}. A cambio libera 32 puntos de CPU del Nios a 44.1\,kHz
+        (67\,\% $\to$ 35\,\% sin filtro) y elimina el ruido. El núcleo es pequeño porque
+        las dos multiplicaciones 17$\times$9 caben en bloques DSP.
+  \item El FIR de 32 tomas de \texttt{audio\_dsp}: 667 ALMs y 1 DSP (multiplicador
+        compartido en el tiempo: $32 \times 2$ canales = 64 productos, 67 ciclos por trama). En software, en un RV32I sin
+        multiplicador, costaría 64 multiplicaciones por \texttt{\_\_mulsi3} por
+        canal y muestra; en hardware añade 1--5\,\% de CPU (medido) por el acceso al bus.
+  \item La partición contraria también aparece: el pasa-banda y el eco quedaron en
+        software porque caben en el presupuesto de ciclos (260 y 145 ciclos por trama de
+        1041 a 48\,kHz) y no cuestan lógica; un ecualizador de 5 bandas no cabría y por
+        eso sería hardware.
+\end{itemize}
 
 \section{Tiempos (Timing Analyzer)}
 
@@ -84,6 +138,9 @@ Fase & Reloj & Setup slack & Hold slack & Fmax & Modelo peor caso \\
 5a & \texttt{afi\_clk\_write\_clk} (DDR3, 400 MHz) & \SI{1.730}{\nano\second} & \SI{0.143}{\nano\second} & --- & Slow 1100mV 85C \\
 3b/4 & \texttt{CLOCK\_50}            & \SI{7.454}{\nano\second}  & \SI{-0.066}{\nano\second} & \SI{79.71}{\mega\hertz} & Slow 1100mV 85C \\
 3b/4 & \texttt{altera\_reserved\_tck} & ---                        & ---                       & \SI{102.62}{\mega\hertz} & Slow 1100mV 85C \\
+Final & \texttt{CLOCK\_50}            & \SI{7.487}{\nano\second}  & \SI{0.023}{\nano\second} & \SI{79.92}{\mega\hertz} & Slow 1100mV 85C \\
+Final & \texttt{altera\_reserved\_tck} & \SI{10.814}{\nano\second} & \SI{0.396}{\nano\second} & \SI{85.43}{\mega\hertz} & Slow 1100mV 85C \\
+Final & \texttt{afi\_clk\_write\_clk} (DDR3, 400 MHz) & \SI{1.730}{\nano\second} & \SI{0.143}{\nano\second} & --- & Slow 1100mV 85C \\
 \bottomrule
 \end{tabular}
 \caption{Slack positivo $\Rightarrow$ el diseño cumple. Fmax es la frecuencia
@@ -91,7 +148,7 @@ máxima de la ruta más lenta: $1/(20 - 8.528)\,\text{ns} \approx \SI{87.2}{\meg
 \end{table}
 
 
-\paragraph{Pendiente (fases 3b/4).} Violación de hold de \SI{-0.066}{\nano\second}
+\paragraph{Fases 3b/4 (resuelto abajo).} Violación de hold de \SI{-0.066}{\nano\second}
 en \texttt{CLOCK\_50} (modelos \emph{Slow} 85C y 0C). Se identifica el camino con
 \texttt{quartus\_sta -t tools/report\_hold.tcl}. La tarjeta funciona, pero el diseño
 final debe cerrar con todos los slacks positivos. Los slacks negativos de los paneles
@@ -109,6 +166,13 @@ de \texttt{quartus\_fit}}: el Fitter agrega más retardo y el análisis final us
 real. Resultado (sin cambiar el diseño): hold de \texttt{CLOCK\_50} $+0.168$ (lenta, 85\,°C),
 $+0.124$ (lenta, 0\,°C), $+0.129$ (rápida, 85\,°C) y $+0.074$\,ns (rápida, 0\,°C); setup
 $+7.90$\,ns.
+
+En la compilación de entrega (\texttt{shm\_ram} con \texttt{OLD\_DATA}, ver la sección de la
+RAM compartida) el margen bajó a $+0.023$ / $+0.024$ (lenta) y $+0.061$ / $+0.050$\,ns
+(rápida), con setup $+7.49$\,ns (Fmax \SI{79.9}{\mega\hertz} frente a los
+\SI{50}{\mega\hertz} requeridos). Todos los slacks son positivos. El camino más ajustado ya
+no es el de la RAM compartida sino uno interno a la memoria de registros del módulo de
+depuración del Nios (\texttt{niosv\_dm\_csr\_mem}), generado por Intel.
 
 \section{Desglose de la memoria en bloque (fase 1)}
 
@@ -342,19 +406,19 @@ El pasa-banda cuesta 250, 250 y 272 ciclos por trama (8, 16 y 44.1\,kHz) y el ec
 156 y 147: casi constante, como se espera de un costo por muestra. El camino base
 (anillo, \texttt{audio\_dsp}, remuestreador y códec) cuesta $\sim$365 ciclos por trama
 de salida a 48\,kHz. El peor caso medido (pasa-banda a 44.1\,kHz, 59\,\%) deja
-$\sim$40\,\% de margen.
+$\sim 40\%$ de margen.
 
 El FIR en hardware detiene al Nios 67 ciclos por trama de entrada (\texttt{waitrequest}),
-lo que predice $+2.1\,\%$ a 16\,kHz y $+5.9\,\%$ a 44.1\,kHz. Con el remuestreo en
-software se mide $+2\,\%$ y $+5\,\%$, de acuerdo con la predicción; con el remuestreo en
-hardware se mide solo $+1\,\%$ en las tres frecuencias. Esa diferencia queda sin
+lo que predice $+2.1\%$ a 16\,kHz y $+5.9\%$ a 44.1\,kHz. Con el remuestreo en
+software se mide $+2\%$ y $+5\%$, de acuerdo con la predicción; con el remuestreo en
+hardware se mide solo $+1\%$ en las tres frecuencias. Esa diferencia queda sin
 explicar (una posibilidad, no verificada, es que parte de la espera se solape con
 otros accesos al bus en el camino con \texttt{remuestreo\_0}).
 
 \paragraph{Aporte del acelerador, ya sin el efecto del compilador.} Comparando las
 filas HW y SW con el mismo \texttt{-O2}, la interpolación en software cuesta
-$(67-35)\,\% \cdot 50\,\text{MHz} / 48\,000 \approx 333$ ciclos por trama de salida a
-44.1\,kHz y $(42-19)\,\% \cdot 50\,\text{MHz} / 32\,000 \approx 359$ a 16\,kHz;
+$(67-35)\% \cdot 50\,\text{MHz} / 48\,000 \approx 333$ ciclos por trama de salida a
+44.1\,kHz y $(42-19)\% \cdot 50\,\text{MHz} / 32\,000 \approx 359$ a 16\,kHz;
 C1 los elimina. Sin filtro el software todavía alcanza (67\,\%), pero con el pasa-banda
 llega a 90\,\%, sin margen; con C1 el mismo caso queda en 59\,\%.
 
