@@ -481,6 +481,34 @@ a 48\,kHz, \SI{2.1}{\milli\second}.}
         (\SI{166.69}{\second}), con 0 underruns.
 \end{itemize}
 
+
+\subsection*{Estabilidad (sesión continua)}
+Una sesión de \SI{83.3}{\minute} sin reiniciar (log de la consola del HPS) más
+\SI{70}{\minute} de log del Nios (843 líneas de estado, una cada \SI{5}{\second}),
+cambiando canciones, filtros y volumen, y unos \SI{34}{\minute} con el remuestreo en
+software (SW7 arriba).
+\begin{itemize}
+  \item Underruns: 0 en los 54 eventos del HPS y en las 843 líneas del Nios. FIFO del
+        códec vacía: 0 en todas las líneas, incluso con remuestreo en software y la CPU
+        de audio al 92\,\%. El hueco máximo entre llenados (\SI{4.25}{\milli\second})
+        solo aparece al cargar una canción, cuando la FIFO se vacía a propósito.
+  \item 20 avances automáticos; en todos, el tiempo entre una canción y la siguiente
+        coincide con la duración del WAV con menos de \SI{0.03}{\second} de diferencia
+        (p.\,ej. \SI{314.32}{\second} frente a \SI{314.34}{\second}). La vuelta de la
+        canción 16 a la 1 ocurrió sola dos veces.
+  \item Sin reinicios del protocolo, sin pérdida de la FPGA y sin errores del kernel
+        relacionados con el reproductor.
+  \item Latencias de esta sesión (26 botones, 27 filtros): audio nuevo en el DAC máx
+        \SI{31.5}{\milli\second}; filtro máx \SI{14}{\milli\second}. Una medición de
+        VGA dio \SI{183.6}{\milli\second}: KEY0 con el reproductor \emph{detenido}, donde
+        el HPS solo cambia la pista seleccionada y el Nios lee los metadatos cada
+        \SI{100}{\milli\second}. La instrumentación sobrestima este caso: la pantalla se
+        recompone en la misma vuelta en que se leen los metadatos, pero
+        \texttt{med\_seguir()} marca la respuesta del HPS después y espera al siguiente
+        refresco (\SI{100}{\milli\second} más). La cota de diseño es
+        $10 + 100 + {\sim}5 \approx \SI{115}{\milli\second}$, dentro del requisito.
+\end{itemize}
+
 \section{Falla de atomicidad en la RAM compartida (\texttt{shm\_ram})}
 \subsection*{Síntoma}
 Al terminar una canción no empezaba la siguiente: el Nios se quedaba en PLAYING y el
