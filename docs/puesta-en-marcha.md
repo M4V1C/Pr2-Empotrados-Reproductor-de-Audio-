@@ -1,4 +1,4 @@
-# Puesta en marcha del sistema completo 
+# Puesta en marcha del sistema completo
 
 Cómo pasar del repositorio a una canción de la SD sonando, con sus datos en el monitor VGA, y
 qué revisar si algo falla. Cada bloque de comandos dice dónde se corre: **[PowerShell]**

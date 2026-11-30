@@ -4,7 +4,7 @@ Proyecto 2 de Sistemas Empotrados (CE1113), Instituto Tecnológico de Costa Rica
 Escuela de Ingeniería en Computadores. Reproductor de audio WAV sobre una Altera DE1-SoC
 (Cyclone V SoC) con procesamiento en hardware propio.
 
-> **Estado: probado en la placa.** El sistema arranca desde la microSD sin JTAG,
+> **Estado: entregado y probado en la placa.** El sistema arranca desde la microSD sin JTAG,
 > reproduce la lista de canciones con sus metadatos en un monitor VGA, aplica tres filtros
 > (uno en hardware, dos en software), controla el volumen con un potenciómetro y muestra el
 > tiempo en los displays de 7 segmentos. Los requisitos de desempeño se midieron en la placa
@@ -68,6 +68,69 @@ códec. El WM8731 con MCLK de 12,288 MHz solo genera 8, 32 y 48 kHz; las cancion
 El resto del sistema (Nios V, RAM compartida, IP de Audio, ADC, PIO, VGA, HPS) y su mapa de
 memoria están en [`docs/hardware.md`](docs/hardware.md).
 
+## Mapa de memoria (bus de datos del Nios V)
+
+| Bloque | Base | Tamaño | Qué es |
+|---|---|---|---|
+| `nios_ram` | `0x0000_0000` | 128 KiB | Código, datos y pila del Nios |
+| `shm_ram` | `0x0002_0000` | 64 KiB | RAM compartida con el HPS (el ARM la ve en `0xFF20_0000`) |
+| `jtag_uart` | `0x0003_0000` | 8 B | Consola de depuración |
+| `cpu.timer_sw_agent` | `0x0003_0040` | 64 B | `mtime` / `mtimecmp` (50 MHz) |
+| `pio_key` / `pio_sw` / `pio_ledr` | `0x0003_0080` / `0x0003_0090` / `0x0003_00A0` | 16 B c/u | Botones (IRQ 1), switches y LEDs |
+| `audio_0` / `av_config_0` | `0x0003_0100` / `0x0003_0110` | 16 B c/u | IP de Audio (FIFO) y configuración I²C del WM8731 |
+| `adc_0` | `0x0003_0120` | 32 B | ADC LTC2308 (potenciómetro en ADC_IN0) |
+| **`remuestreo_0`** | `0x0003_0140` | 32 B | Módulo propio 2 |
+| **`audio_dsp_0`** | `0x0003_0200` | 256 B | Módulo propio 1 |
+| `vga_char_0` | `0x0003_0300` (control), `0x0005_0000` (texto) | 8 B / 8 KiB | VGA en modo texto 80×60 |
+
+Detalle e IRQ en [`docs/hardware.md`](docs/hardware.md); protocolo de la RAM compartida en
+[`docs/interfaz-hps-nios.md`](docs/interfaz-hps-nios.md).
+
+![Sistema en Platform Designer](docs/img/pd_sistema_completo.png)
+
+## Interfaz del módulo `audio_dsp`
+
+Esclavo Avalon-MM de 32 bits con direccionamiento por palabra (256 bytes) y `waitrequest`.
+Offsets en bytes desde `0x0003_0200`:
+
+| Offset | Registro | Acceso | Contenido |
+|---|---|---|---|
+| `0x00` | `ID` | RO | `0x41554431` ("AUD1") |
+| `0x04` | `CTRL` | RW | `[0]` FIR_EN · `[1]` HIST_CLR (pulso) · `[2]` TIME_EN · `[3]` TIME_CLR (pulso) · `[4]` HEX_EN |
+| `0x08` | `STATUS` | RO / W1C | `[0]` BUSY · `[1]` SAT (escribir 1 la borra) |
+| `0x0C` | `SAMPLE_IN` | WO | `[15:0]` L · `[31:16]` R. Escribir procesa un par |
+| `0x10` | `SAMPLE_OUT` | RO | `[15:0]` L · `[31:16]` R. Detiene el bus (`waitrequest`) mientras el FIR calcula |
+| `0x14` | `GAIN` | RW | `[12:0]` Q1.12 (4096 = ×1) |
+| `0x18` | `FS` | RW | `[16:0]` pares por segundo |
+| `0x1C` | `TIME` | RO | `[5:0]` segundos · `[14:8]` minutos |
+| `0x20` | `TRACK` | RW | `[6:0]` número de canción |
+| `0x24` | `FRAME_CNT` | RO | Pares escritos desde el último TIME_CLR |
+| `0x80`–`0xFC` | `COEF[0..31]` | RW | Coeficientes del FIR, Q1.15 |
+
+Transacción con el FIR en simulación: escritura de `SAMPLE_IN`, lectura de `SAMPLE_OUT` con
+`waitrequest` durante 66 ciclos y el dato listo (entre los cursores, 1330 ns):
+
+![Transacción con el FIR](docs/img/onda_audio_dsp_fir.png)
+
+Puertos, integración en Platform Designer y uso desde el Nios:
+[`hw/ip/audio_dsp/README.md`](hw/ip/audio_dsp/README.md). El módulo `remuestreo` está en
+[`docs/modulo-remuestreo.md`](docs/modulo-remuestreo.md).
+
+## Evidencia de funcionamiento de los filtros
+
+Respuesta en frecuencia de los cuatro modos que se eligen con SW1–SW0, calculada con los
+modelos de punto fijo que verifican el hardware y el software bit a bit (`tools/gen_coefs.py`):
+
+![Comparación de los 4 modos](docs/img/resp_comparacion.png)
+
+Los tres filtros aplicados a música real (*Suite Doble – Profanar*, 44,1 kHz): el FIR corta
+sobre 1 kHz, el pasa-banda quita graves y agudos, y el eco conserva el espectro
+([detalle](docs/verifica/filtros_audio_real.md)):
+
+![Espectro con música real](docs/img/fft_suite_doble_profanar_44100.png)
+
+En la placa, el cambio de filtro llega al audio en máx. 26 ms (requisito < 100 ms).
+
 ## Controles
 
 | Control | Función |
@@ -110,7 +173,7 @@ El reset es de encendido (POR) en hardware; ningún botón ni switch reinicia el
 ## Cómo construirlo y ejecutarlo
 
 La guía completa, con los comandos y una tabla de síntomas, está en
-[`docs/puesta-en-marcha.md`](docs/puesta-en-marcha.md). Resumen:
+[`docs/puesta-en-marcha.md`](docs/puesta-en-marcha.md). En resumen:
 
 1. **Hardware** (PowerShell): `scripts\build-hw.ps1` genera el `.qsys` desde
    `tools/build_soc.tcl`; luego se compila `hw\quartus\de1_soc.qpf`.
@@ -142,6 +205,8 @@ y lo que pide Buildroot (`bc wget cpio rsync unzip file`).
 | Protocolo HPS ↔ Nios | HPS y Nios reales como dos hilos en el PC | 100 verificaciones, 0 fallos | `docs/interfaz-hps-nios.md` |
 | Almacenamiento | Pruebas unitarias, ARM en `qemu-arm` y Linux en QEMU | 58 verificaciones, 0 fallos | `docs/storage.md` |
 | Sistema completo | Sesión continua en la placa | 83 min, 0 underruns | `docs/evidencia/` |
+
+**Videos de la demostración en la placa:** [carpeta de Google Drive](https://drive.google.com/drive/folders/12hfHmKoXdnSIgd4j2HfqJ2po0seJ7CTt?usp=sharing)
 
 ## Resultados
 

@@ -29,7 +29,7 @@ huecos libres sin mover lo existente, así `system.h` no cambia.
 
 `instruction_manager` solo ve `nios_ram.s1` (en 0x0).
 
-## Pantalla VGA (T2.7)
+## Pantalla VGA 
 
 Cadena del University Program (como el `VGA_Subsystem` del DE1-SoC Computer de FPGAcademy,
 sin el buffer de píxeles):

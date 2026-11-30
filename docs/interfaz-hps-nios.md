@@ -1,4 +1,4 @@
-# Interfaz HPS ↔ Nios V (issue A-07)
+# Interfaz HPS ↔ Nios V 
 
 **Estado:** el protocolo está **implementado, integrado y probado en la placa**. En simulación
 en el PC pasa 100 verificaciones (versión 2, con metadatos), y la parte del Nios compila para
