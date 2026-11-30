@@ -97,6 +97,38 @@ static int fifo_recien_vaciada = 1, ceder_ui = 1;
 #define RSM ((volatile uint32_t *)0)
 #endif
 static int hay_rsm, rsm_en_uso = -1;
+
+/* ------------------------------------------------------------------ medicion de latencias */
+/* Requisitos del enunciado: respuesta a botones < 200 ms, cambio de cancion < 2 s, cambio de
+ * filtro < 100 ms. Todo pasa por el Nios, asi que se mide aqui con mtime (50 MHz = 20 ns) y se
+ * imprime una linea "MED ..." por la JTAG UART por cada boton o cambio de filtro.
+ *
+ * Boton (t0 = marca tomada DENTRO de la ISR, es decir, el flanco ya filtrado por el PIO):
+ *   evento : t0 -> el evento queda publicado en la RAM compartida (antirrebote + lazo)
+ *   HPS    : t0 -> el Nios ve la respuesta del HPS (comando LOAD/STOP, cambio de estado o de
+ *            pista en los metadatos). Incluye el sondeo del HPS cada 10 ms y abrir el WAV.
+ *   audio  : t0 -> la primera trama de la cancion (o de la reanudacion) entra a la FIFO del
+ *            codec; "+N tramas" es lo que ya habia delante en la FIFO, o sea, lo que falta
+ *            para que esa trama salga del DAC (N / fs_codec).
+ *   VGA    : t0 -> el texto nuevo termino de escribirse en el Character Buffer (el monitor lo
+ *            muestra en el siguiente cuadro, <= 16,7 ms despues a 60 Hz).
+ * Filtro (t0 = el Nios detecta el cambio de SW1-SW0; se leen cada 10 ms, asi que el giro fisico
+ * ocurrio hasta 10 ms antes):
+ *   audio  : t0 -> primera trama procesada con el filtro nuevo, + lo que habia en la FIFO.
+ *   VGA    : t0 -> indicador del filtro actualizado en pantalla.
+ * Cuesta una comparacion por trama y unas pocas lecturas por vuelta mientras hay una medicion
+ * abierta; sin mediciones abiertas, casi nada. */
+#define MED_US(c) ((c) / (CICLOS_POR_SEG / 1000000u))
+static uint32_t fifo_nivel;            /* tramas delante de la que se esta escribiendo */
+static struct {
+    int activa, espera_audio, refresco;
+    uint32_t tecla, evento, estado0, pista0;
+    uint32_t t0, t_pub, t_hps, t_audio, t_vga, en_fifo;
+} med;
+static struct {
+    int activa, refresco;
+    uint32_t filtro, t0, t_audio, t_vga, en_fifo;
+} medf;
 static uint32_t filtro = 0, filtro_sw_ok = 0;
 static remuestreo_t rem;
 static uint32_t nivel_vol = 0, vol_pct = 0, nivel_codec = 0xFFu;
@@ -114,6 +146,7 @@ static int hay_demo;
 /* ------------------------------------------------------------------ botones (ISR) */
 #define COLA_N 16u
 static volatile uint32_t cola_mask[COLA_N];
+static volatile uint32_t cola_t[COLA_N];     /* mtime del flanco (medicion de latencias) */
 static volatile uint32_t cola_head;
 static uint32_t cola_tail;
 
@@ -133,6 +166,7 @@ static void trap_rutina(void)
         (void)PIO_KEY[PIO_EDGE];        /* asegura que la escritura llego antes de mret */
         if (flancos && cola_head - cola_tail < COLA_N) {
             cola_mask[cola_head & (COLA_N - 1u)] = flancos;
+            cola_t[cola_head & (COLA_N - 1u)] = ciclos();
             cola_head = cola_head + 1u;
         }
     } else {
@@ -177,8 +211,17 @@ static uint32_t trama_fuente(void *ctx)
 
     (void)ctx;
     if (fuente == FUENTE_HPS) {
-        if (shm_nios_pop_frame(&shm, &f) == 1)
+        if (shm_nios_pop_frame(&shm, &f) == 1) {
+            if (med.espera_audio && !med.t_audio) {
+                med.t_audio = ciclos();
+                med.en_fifo = fifo_nivel;
+            }
+            if (medf.activa && !medf.t_audio) {
+                medf.t_audio = ciclos();
+                medf.en_fifo = fifo_nivel;
+            }
             return procesar(f);
+        }
         return 0;                       /* sin reproducir o buffer vacio: silencio */
     }
 #ifdef AUDIO_ROM_BASE
@@ -222,12 +265,20 @@ static void gancho_load(void *ctx, uint32_t fs, uint32_t total, uint32_t pista)
 {
     (void)ctx;
     configurar_cancion(fs, total, pista);
+    if (med.activa) {                   /* respuesta del HPS a siguiente/anterior/play */
+        if (!med.t_hps)
+            med.t_hps = ciclos();
+        med.espera_audio = 1;
+        med.t_audio = 0;                /* lo que salio antes era de la cancion anterior */
+    }
 }
 
 static void gancho_stop(void *ctx)
 {
     (void)ctx;
     dsp_ctrl(CTRL_TIME_CLR);
+    if (med.activa && !med.t_hps)
+        med.t_hps = ciclos();
 }
 
 static int demo_disponible(void)
@@ -259,12 +310,99 @@ static void cambiar_fuente(fuente_t nueva)
     } else {
         dsp_ctrl(CTRL_TIME_CLR);
         if (nueva == FUENTE_HPS) {      /* el HPS borro el bloque de control al iniciar */
+            /* mtime arranca en 0 cuando U-Boot termina de configurar la FPGA */
+            juart_puts("MED arranque: HPS listo a "); juart_putu(ciclos() / (CICLOS_POR_SEG / 1000u));
+            juart_puts(" ms de configurada la FPGA\n");
             shm_nios_set_filter(&shm, filtro);
             shm_nios_set_volume(&shm, vol_pct);
         }
     }
     juart_puts(nueva == FUENTE_HPS ? "Fuente: HPS\n" : nueva == FUENTE_DEMO ? "Fuente: ROM de prueba\n"
                                                                            : "Fuente: esperando al HPS\n");
+}
+
+/* ------------------------------------------------------------------ medicion (funciones) */
+static void med_iniciar(uint32_t tecla, uint32_t t_flanco)
+{
+    med.activa = 1;
+    med.espera_audio = med.refresco = 0;
+    med.tecla = tecla;
+    med.evento = KEY_EVENTO[tecla];
+    med.estado0 = shm_nios_state(&shm);
+    med.pista0 = meta_valida ? meta.track : 0u;
+    med.t0 = t_flanco;
+    med.t_pub = ciclos();
+    med.t_hps = med.t_audio = med.t_vga = med.en_fifo = 0;
+}
+
+static void med_campo(const char *nombre, uint32_t t, uint32_t t0)
+{
+    juart_puts(nombre);
+    if (t) { juart_putu(MED_US(t - t0)); juart_puts(" us"); }
+    else   juart_puts("-");
+}
+
+static void med_fifo(uint32_t n)
+{
+    juart_puts(" (+"); juart_putu(n); juart_puts(" tramas en FIFO = ");
+    juart_putu(fs_codec ? (n * 1000000u) / fs_codec : 0u); juart_puts(" us)");
+}
+
+static void med_imprimir(int vencida)
+{
+    static const char *const NOMBRE[4] = { "KEY0 siguiente", "KEY1 stop", "KEY2 play/pausa",
+                                           "KEY3 anterior" };
+    juart_puts("MED "); juart_puts(NOMBRE[med.tecla & 3u]);
+    med_campo(": evento ", med.t_pub, med.t0);
+    med_campo(" | HPS ", med.t_hps, med.t0);
+    if (med.espera_audio) {
+        med_campo(" | audio ", med.t_audio, med.t0);
+        if (med.t_audio) med_fifo(med.en_fifo);
+    }
+    med_campo(" | VGA ", med.t_vga, med.t0);
+    juart_puts(vencida ? " | SIN COMPLETAR en 3 s\n" : "\n");
+    med.activa = 0;
+    med.espera_audio = 0;
+}
+
+/* Se llama en cada vuelta del lazo, despues de pant_flush() (pendiente = quedan celdas). */
+static void med_seguir(int pendiente)
+{
+    uint32_t ahora = ciclos();
+
+    if (med.activa) {
+        if (!med.t_hps) {
+            uint32_t st = shm_nios_state(&shm);
+            if (st != med.estado0) {        /* play/pausa/stop: el HPS cambio el estado */
+                med.t_hps = ahora;
+                if (st == SHM_ST_PLAYING)
+                    med.espera_audio = 1;
+            } else if (meta_valida && meta.track != med.pista0) {
+                med.t_hps = ahora;          /* detenido: solo cambio la pista seleccionada */
+            }
+        }
+        if (med.t_hps && med.refresco && !pendiente && !med.t_vga &&
+            ((med.evento != SHM_EVT_BTN_NEXT && med.evento != SHM_EVT_BTN_PREV) ||
+             (meta_valida && meta.track != med.pista0)))
+            med.t_vga = ahora;
+        if (med.t_hps && med.t_vga && (!med.espera_audio || med.t_audio))
+            med_imprimir(0);
+        else if (ahora - med.t0 > 3u * CICLOS_POR_SEG)
+            med_imprimir(1);
+    }
+    if (medf.activa) {
+        if (medf.refresco && !pendiente && !medf.t_vga)
+            medf.t_vga = ahora;
+        if ((medf.t_vga && medf.t_audio) || ahora - medf.t0 > 3u * CICLOS_POR_SEG) {
+            juart_puts("MED filtro "); juart_putu(medf.filtro);
+            med_campo(": audio ", medf.t_audio, medf.t0);
+            if (medf.t_audio) med_fifo(medf.en_fifo);
+            med_campo(" | VGA ", medf.t_vga, medf.t0);
+            juart_puts(medf.t_audio ? " | +<=10000 us de lectura de los SW\n"
+                                    : " | sin audio (pausa o detenido)\n");
+            medf.activa = 0;
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ controles */
@@ -293,14 +431,17 @@ static void atender_botones(void)
 
     while (cola_tail != cola_head) {
         uint32_t m = cola_mask[cola_tail & (COLA_N - 1u)], k;
+        uint32_t t_flanco = cola_t[cola_tail & (COLA_N - 1u)];
         cola_tail++;
         for (k = 0; k < 4u; k++) {
             uint32_t ahora = ciclos();
             if (!(m & (1u << k)) || ahora - ultimo[k] < antirrebote)
                 continue;
             ultimo[k] = ahora;
-            if (fuente == FUENTE_HPS)
+            if (fuente == FUENTE_HPS) {
                 shm_nios_push_event(&shm, KEY_EVENTO[k], 0);
+                med_iniciar(k, t_flanco);
+            }
             else if (fuente == FUENTE_DEMO)
                 accion_demo(KEY_EVENTO[k]);
         }
@@ -328,8 +469,11 @@ static void servir_audio(void)
         fifo_vacia++;
     fifo_recien_vaciada = 0;
     tramas += esp;
-    while (esp--)
+    fifo_nivel = 128u - esp;            /* la FIFO del codec tiene 128 tramas */
+    while (esp--) {
         audio_escribir(rem_siguiente(&rem, trama_fuente, 0));
+        fifo_nivel++;
+    }
     t_ult_servicio = ciclos();
     ocupado += t_ult_servicio - t0;
 }
@@ -356,6 +500,11 @@ static void leer_controles(void)
     }
 
     if (f != filtro) {
+        medf.activa = 1;
+        medf.refresco = 0;
+        medf.filtro = f;
+        medf.t0 = ciclos();
+        medf.t_audio = medf.t_vga = 0;
         filtro = f;
         filters_sw_reset();
         dsp_ctrl(CTRL_HIST_CLR);
@@ -439,6 +588,10 @@ static void refrescar_pantalla(uint32_t cpu_pct)
         e.fs_archivo = 0; e.canales = 0; e.duracion_s = e.transcurrido_s = 0;
     }
     ui_actualizar(&e);
+    if (med.activa && med.t_hps)
+        med.refresco = 1;               /* esta composicion ya refleja la respuesta del HPS */
+    if (medf.activa)
+        medf.refresco = 1;
 }
 
 static void leds(void)
@@ -557,7 +710,7 @@ int main(void)
             tramas = 0;
         }
 
-        pant_flush(96);                 /* unas pocas celdas por vuelta */
+        med_seguir(pant_flush(96));     /* unas pocas celdas por vuelta */
     }
     return 0;
 }

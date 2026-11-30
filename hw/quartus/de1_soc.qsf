@@ -509,3 +509,8 @@ set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to HPS_DDR3_WE_N
 set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to HPS_DDR3_RESET_N
 set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to HPS_DDR3_CK_P
 set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to HPS_DDR3_CK_N
+
+# Potencia (T8.2, quartus_pow): incluir el HPS en la estimacion (por defecto lo deja fuera).
+# MPU a 800 MHz: desired_mpu_clk_mhz de hps_0 en soc_system.qsys.
+set_global_assignment -name POWER_HPS_ENABLE ON
+set_global_assignment -name POWER_HPS_PROC_FREQ 800.0
