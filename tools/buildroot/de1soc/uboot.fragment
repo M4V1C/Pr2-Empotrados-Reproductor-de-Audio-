@@ -4,12 +4,18 @@
 # U-Boot se detiene en el prompt "=>" en vez de arrancar Linux. Con esto ejecuta el "distro
 # boot", que busca /extlinux/extlinux.conf en la particion FAT y arranca el kernel.
 #
-# "bridge enable" va antes: saca del reset los puentes HPS<->FPGA y escribe el remap del L3
-# (NIC-301) para que el puente ligero aparezca en 0xFF200000. Se puede hacer aunque la FPGA aun
-# no este configurada (solo escribe registros del HPS; nadie accede al puente todavia). Medido
-# en la DE1-SoC: ese mismo registro escrito desde Linux congela el HPS, por eso le toca a U-Boot.
+# Antes de Linux, U-Boot configura la FPGA (T2.10, arranque sin JTAG):
+#   1. "load" copia soc_system.rbf de la particion FAT a la RAM (en kernel_addr_r: el kernel se
+#      carga despues encima, cuando el .rbf ya no hace falta).
+#   2. "fpga load" se lo entrega al FPGA Manager, que configura la FPGA por FPP x32. Con SW10 en
+#      01010 (FPP x32 con descompresion) el .rbf tiene que estar COMPRIMIDO:
+#      quartus_cpf -c -o bitstream_compression=on de1_soc.sof soc_system.rbf
+#   Si el .rbf no esta, se salta la carga y Linux espera a que se programe por JTAG (como antes).
+#   3. "bridge enable" saca del reset los puentes HPS<->FPGA y escribe el remap del L3 (NIC-301)
+#      para que el puente ligero aparezca en 0xFF200000. Medido en la DE1-SoC: ese registro
+#      escrito desde Linux congela el HPS, por eso le toca a U-Boot.
 CONFIG_USE_BOOTCOMMAND=y
-CONFIG_BOOTCOMMAND="bridge enable; run distro_bootcmd"
+CONFIG_BOOTCOMMAND="if load mmc 0:1 ${kernel_addr_r} soc_system.rbf; then fpga load 0 ${kernel_addr_r} ${filesize}; fi; bridge enable; run distro_bootcmd"
 # 1 s para poder interrumpir con una tecla (depuracion) sin gastar el presupuesto de
 # arranque del enunciado (operativo en menos de 10 s).
 CONFIG_BOOTDELAY=1

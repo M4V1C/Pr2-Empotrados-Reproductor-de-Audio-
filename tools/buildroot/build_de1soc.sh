@@ -40,6 +40,14 @@ cp "$HERE/de1soc/pr2_de1soc_defconfig" "$BR_DIR/configs/"
 # extlinux.conf va a la particion FAT (genimage la toma de output/images)
 mkdir -p "$BR_DIR/output/images/extlinux"
 cp "$HERE/de1soc/boot/extlinux.conf" "$BR_DIR/output/images/extlinux/"
+# configuracion de la FPGA para U-Boot (T2.10): el .rbf comprimido que genera quartus_cpf
+RBF=$REPO/hw/quartus/output_files/soc_system.rbf
+if [ ! -f "$RBF" ]; then
+    echo "ERROR: falta $RBF. En PowerShell, dentro de hw\quartus:" >&2
+    echo "  quartus_cpf -c -o bitstream_compression=on output_files\de1_soc.sof output_files\soc_system.rbf" >&2
+    exit 1
+fi
+cp "$RBF" "$BR_DIR/output/images/soc_system.rbf"
 # carpeta de canciones en la particion FAT (los WAV se copian desde Windows)
 mkdir -p "$BR_DIR/output/images/musica"
 cat > "$BR_DIR/output/images/musica/LEEME.txt" <<'TXT'
