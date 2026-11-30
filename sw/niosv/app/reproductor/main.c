@@ -73,6 +73,30 @@ static int meta_valida;
 
 static fuente_t fuente = FUENTE_ESPERA;
 static uint32_t fs_archivo = 8000u, fs_codec = 8000u;
+
+/* Servicio de la FIFO del codec. La IP de audio del UP tiene 128 tramas de FIFO de salida:
+ * 16 ms a 8 kHz, pero solo 4 ms a 32 kHz y 2,7 ms a 48 kHz. Si el lazo principal tarda mas
+ * que eso entre dos llenados (p. ej. recomponiendo la pantalla), la FIFO se vacia, el codec
+ * repite/corta muestras y se oye un chasquido periodico. Se mide para poder verlo:
+ *   fifo_vacia : veces que se encontro la FIFO totalmente vacia al ir a llenarla (= hubo hueco)
+ *   hueco_max  : mayor tiempo (ciclos) entre dos llenados, en el ultimo segundo
+ * ceder_ui     : 1 = ui_actualizar() llama a servir_audio() entre secciones. Se agrego al
+ *                sospechar de la pantalla; la medicion (hueco < 0,9 ms) mostro que el problema
+ *                era la capacidad del Nios, no la pantalla, pero se deja: no cuesta y acota el
+ *                hueco. */
+static uint32_t tramas, ocupado;
+static uint32_t fifo_vacia, hueco_max, t_ult_servicio;
+static uint32_t fifo_vacia_seg, hueco_us_seg;
+static int fifo_recien_vaciada = 1, ceder_ui = 1;
+
+/* Remuestreador en hardware (hw/ip/remuestreo, opcion C1). SW7 arriba = interpolar en software
+ * como antes, para comparar CPU y sonido (A/B) con el mismo programa. */
+#ifdef REMUESTREO_0_BASE
+#define RSM ((volatile uint32_t *)REMUESTREO_0_BASE)
+#else
+#define RSM ((volatile uint32_t *)0)
+#endif
+static int hay_rsm, rsm_en_uso = -1;
 static uint32_t filtro = 0, filtro_sw_ok = 0;
 static remuestreo_t rem;
 static uint32_t nivel_vol = 0, vol_pct = 0, nivel_codec = 0xFFu;
@@ -191,6 +215,7 @@ static void configurar_cancion(uint32_t fs, uint32_t total, uint32_t pista)
     DSP[DSP_TRACK] = pista % 100u;
     dsp_ctrl(CTRL_TIME_CLR | CTRL_HIST_CLR);
     audio_vaciar_fifo();
+    fifo_recien_vaciada = 1;            /* no contar este vaciado como un hueco */
 }
 
 static void gancho_load(void *ctx, uint32_t fs, uint32_t total, uint32_t pista)
@@ -224,6 +249,7 @@ static void cambiar_fuente(fuente_t nueva)
     demo_estado = DEMO_DETENIDO;
     demo_pos = 0;
     audio_vaciar_fifo();
+    fifo_recien_vaciada = 1;
     if (nueva == FUENTE_DEMO) {
 #ifdef AUDIO_ROM_BASE
         demo_n = ROM[0];
@@ -290,11 +316,44 @@ static uint32_t pot_a_nivel(uint32_t filtrado_q4)
 }
 
 /* Interruptores y potenciometro (cada 10 ms). */
+/* Llena todo el espacio libre de la FIFO del codec. Se llama en cada vuelta del lazo y, para
+ * que ninguna tarea larga deje la FIFO sin atender, tambien desde ui_actualizar(). */
+static void servir_audio(void)
+{
+    uint32_t t0 = ciclos(), esp = audio_espacio();
+
+    if (t0 - t_ult_servicio > hueco_max)
+        hueco_max = t0 - t_ult_servicio;
+    if (esp >= 128u && !fifo_recien_vaciada)
+        fifo_vacia++;
+    fifo_recien_vaciada = 0;
+    tramas += esp;
+    while (esp--)
+        audio_escribir(rem_siguiente(&rem, trama_fuente, 0));
+    t_ult_servicio = ciclos();
+    ocupado += t_ult_servicio - t0;
+}
+
+static void ui_ceder(void)
+{
+    if (ceder_ui)
+        servir_audio();
+}
+
 static void leer_controles(void)
 {
     static const uint8_t DB_CODEC[4] = { 30, 20, 10, 0 };
     uint32_t sw = sw_leer();
     uint32_t f = sw & 3u, nc = (sw >> 8) & 3u, n;
+
+    {
+        int hw = hay_rsm && !(sw & (1u << 7));   /* SW7 arriba: remuestreo en software */
+        if (hw != rsm_en_uso) {
+            rsm_en_uso = hw;
+            rem_usar_hw(&rem, hw ? RSM : 0);
+            rem_init(&rem, fs_archivo, fs_codec);   /* reinicia la fase en el modo nuevo */
+        }
+    }
 
     if (f != filtro) {
         filtro = f;
@@ -343,6 +402,9 @@ static void refrescar_pantalla(uint32_t cpu_pct)
     e.cpu_pct = cpu_pct;
     e.fs_codec = fs_codec;
     e.underruns = shm_rd(shm.base, SHM_OFF_UNDERRUN);
+    e.fifo_vacia = fifo_vacia_seg;
+    e.hueco_us = hueco_us_seg;
+    e.remuestreo_hw = (uint32_t)(rsm_en_uso == 1);
 
     if (fuente == FUENTE_HPS) {
         uint32_t st = shm_nios_state(&shm);
@@ -402,7 +464,7 @@ static void leds(void)
 int main(void)
 {
     shm_nios_hooks_t ganchos = { gancho_load, 0, 0, gancho_stop, 0 };
-    uint32_t t_ctrl, t_ui, t_seg, t_log, ocupado = 0, cpu_pct = 0, tramas = 0;
+    uint32_t t_ctrl, t_ui, t_seg, t_log, cpu_pct = 0;
 
     ledr_escribir(0);
     trap_instalar(trap_rutina);
@@ -414,6 +476,12 @@ int main(void)
     /* Pantalla: borrar y dibujar el marco */
     pant_init((volatile uint8_t *)VGA_BUF_BASE, (volatile uint32_t *)VGA_CTRL_BASE);
     ui_marco();
+    ui_set_ceder(ui_ceder);
+
+    /* Remuestreador en hardware: presente si el .sof lo trae y responde con su ID */
+    hay_rsm = RSM != 0 && RSM[RSM_ID] == RSM_ID_VALOR;
+    juart_puts(hay_rsm ? "Remuestreo: hardware (remuestreo_0)\n"
+                       : "Remuestreo: software (no hay remuestreo_0 en el .sof)\n");
 
     /* Protocolo con el HPS (antes que nada que use 'shm': shm_nios_set_* escriben en la RAM) */
     shm_nios_init(&shm, (volatile uint32_t *)SHM_RAM_BASE, &ganchos);
@@ -437,7 +505,7 @@ int main(void)
 
     t_ctrl = t_ui = t_seg = t_log = ciclos();
     for (;;) {
-        uint32_t ahora, esp, t0;
+        uint32_t ahora;
 
         juart_poll();
         shm_nios_service(&shm);
@@ -451,12 +519,7 @@ int main(void)
         atender_botones();
 
         /* Audio: llenar todo el espacio libre de la FIFO del codec */
-        t0 = ciclos();
-        esp = audio_espacio();
-        tramas += esp;
-        while (esp--)
-            audio_escribir(rem_siguiente(&rem, trama_fuente, 0));
-        ocupado += ciclos() - t0;
+        servir_audio();
 
         ahora = ciclos();
         if (ahora - t_ctrl >= CICLOS_POR_SEG / 100u) {           /* 10 ms */
@@ -476,12 +539,19 @@ int main(void)
             t_seg += CICLOS_POR_SEG;
             cpu_pct = ocupado / (CICLOS_POR_SEG / 100u);
             ocupado = 0;
+            fifo_vacia_seg = fifo_vacia;
+            hueco_us_seg = hueco_max / (CICLOS_POR_SEG / 1000000u);
+            fifo_vacia = 0;
+            hueco_max = 0;
             if (ahora - t_log >= 5u * CICLOS_POR_SEG) {          /* registro cada 5 s */
                 t_log = ahora;
                 juart_puts("fs codec "); juart_putu(tramas);
                 juart_puts(" tramas/s | CPU audio "); juart_putu(cpu_pct);
                 juart_puts(" % | underruns "); juart_putu(shm_rd(shm.base, SHM_OFF_UNDERRUN));
                 juart_puts(" | estado Nios "); juart_putu(shm_nios_state(&shm));
+                juart_puts(" | FIFO codec vacia "); juart_putu(fifo_vacia_seg);
+                juart_puts("/s | hueco max "); juart_putu(hueco_us_seg);
+                juart_puts(rsm_en_uso ? " us | remuestreo HW" : " us | remuestreo SW");
                 juart_puts("\n");
             }
             tramas = 0;

@@ -74,6 +74,9 @@ static void test_flush_incremental(void)
     CHECK(vram[60 * 128] == ' ' || 1);        /* (la fila 60 no existe en el hardware) */
 }
 
+static int cedidas;
+static void contar_cesion(void) { cedidas++; }
+
 static void test_ui(const char *salida)
 {
     ui_info_t e;
@@ -83,6 +86,8 @@ static void test_ui(const char *salida)
     memset(vram, ' ', sizeof vram);
     pant_init(vram, NULL);
     ui_marco();
+    ui_set_ceder(contar_cesion);
+    cedidas = 0;
     memset(&e, 0, sizeof e);
     e.fuente = UI_FUENTE_HPS;
     e.estado = UI_REPRODUCIENDO;
@@ -107,7 +112,8 @@ static void test_ui(const char *salida)
     CHECK(vram_es(32, 12, "1  Pasa-bajos FIR"));
     CHECK(vram_es(34, 36, "65 %     codec -20 dB"));
     CHECK(vram_es(36, 12, "44100 Hz estereo, 16 bits  ->  codec a 48000 Hz"));
-    CHECK(vram_es(48, 2, "Underruns: 0     CPU del Nios: 34 %"));
+    CHECK(vram_es(48, 2, "Underruns: 0   CPU audio: 34 %   FIFO codec vacia: 0/s   hueco: 0 us"));
+    CHECK(cedidas >= 8);   /* ui_actualizar cedio entre secciones */
     /* barra de avance: 83 / 296 de 56 = 15 llenos */
     CHECK(vram_es(28, 2, "[###############....."));
     /* digitos grandes: 01:23 -> el '1' tiene su asta en la columna 2 del glifo */
@@ -152,7 +158,7 @@ static uint32_t seno(void *ctx)   /* L = seno, R = -seno */
 
 static void test_remuestreo(uint32_t fs_in, uint32_t fs_out, double f_tono)
 {
-    remuestreo_t r;
+    remuestreo_t r = {0};   /* hw = NULL: interpolacion en software */
     uint32_t i, n = fs_out;   /* 1 segundo de salida */
     double err_pos = 0, err_t = 0, pos, cota;
 
