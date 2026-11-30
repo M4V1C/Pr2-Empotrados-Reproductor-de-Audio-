@@ -1,10 +1,10 @@
-# Interfaz HPS ↔ Nios V (issue A-07)
+# Interfaz HPS ↔ Nios V 
 
-**Estado:** el protocolo está **implementado en C y verificado en simulación en el PC** (77
-verificaciones, 30 ejecuciones sin fallos, y la parte del Nios compila para RV32I sin
-dependencias). **No se ha probado en la placa**: falta la RAM compartida en Platform Designer.
-Las decisiones de hardware que siguen abiertas están en la
-[sección 9](#9-preguntas-abiertas-para-el-equipo).
+**Estado:** el protocolo está **implementado, integrado y probado en la placa**. En simulación
+en el PC pasa 100 verificaciones (versión 2, con metadatos), y la parte del Nios compila para
+RV32I sin dependencias. En el sistema final corrió 83 min seguidos con 0 underruns
+(`docs/metricas/metricas.tex`). Las preguntas que estaban abiertas quedaron respondidas en la
+[sección 9](#9-decisiones-tomadas-antes-preguntas-abiertas).
 
 ## 1. Objetivo
 
@@ -68,7 +68,8 @@ visto a través del puente ligero HPS→FPGA (a partir de `0xFF200000`, ventana 
 tráfico es bajo: 44,1 kHz estéreo con palabras de 32 bits son **176 400 B/s**.
 
 Todas las direcciones son **desplazamientos en bytes** respecto a `SHM_BASE`. La dirección
-absoluta la fija quien arme el `.qsys` (Nios) y el device tree (HPS). Tamaño: **64 KiB**.
+absoluta la fija el `.qsys` (`0x0002_0000` para el Nios) y, del lado del HPS, `main_reproductor.c`
+(`0xFF20_0000`, `mmap` de `/dev/mem`). Tamaño: **64 KiB**.
 
 | Desplazamiento | Tamaño | Contenido |
 |---|---|---|
@@ -284,24 +285,21 @@ for (;;) {           /* cada ~10 ms, siempre desde el mismo hilo */
 /* desde la UI o la consola: player_play_pause / player_next / player_prev / player_stop */
 ```
 
-`OFFSET_SHM` depende de la dirección de la RAM compartida en Platform Designer. **`shm_hps_map`
-no se ha probado en la placa.** Escrituras siempre de 32 bits (no `memcpy` sobre memoria de
+`OFFSET_SHM` depende de la dirección de la RAM compartida en Platform Designer; en el sistema
+final es 0 (`shm_ram.s2` al inicio del puente). `shm_hps_map` funciona en la placa. Escrituras siempre de 32 bits (no `memcpy` sobre memoria de
 dispositivo). Todas las funciones `player_*` se llaman desde un solo hilo.
 
-## 9. Preguntas abiertas para el equipo
+## 9. Decisiones tomadas 
 
-1. **RAM compartida en el `.qsys`:** doble puerto de 64 KiB, `s1` al Nios y `s2` al puente
-   ligero. ¿Caben junto con la RAM del Nios, el buffer del eco (~17,6 KB) y el resto? Verificar
-   con el reporte de Quartus. ¿Qué dirección base?
-2. **Volumen:** ¿lo lee el Nios del ADC AD7928 y lo publica en `VOLUME`, o el HPS lo lee directo
-   por el puente? Propuesta: el Nios (ya lleva los switches y el lazo de audio).
-3. **Frecuencias del códec.** Verificar que el IP de Audio/WM8731 acepte **16 kHz** (el
-   enunciado exige 8, 16 y 44,1 kHz). Si no, el HPS debe remuestrear 16→32 kHz.
-4. **Reloj del Nios V** y presupuesto de ciclos por trama frente al costo medido de los filtros.
-5. **Sondeo o interrupción** para el rellenado. Se empieza con sondeo cada 10 ms.
-6. **Tamaño del buffer:** 32 KiB (186 ms a 44,1 kHz) o 64 KiB.
-7. **Pantalla:** ¿LCD, VGA o TFT? Decide quién necesita los metadatos y si el HPS debe publicar
-   cadenas en la RAM compartida.
+| # | Pregunta | Decisión final |
+|---|---|---|
+| 1 | RAM compartida en el `.qsys` | `shm_ram`: 64 KiB de doble puerto. El Nios la ve en `0x0002_0000` (`s1`) y el ARM en `0xFF20_0000` (`s2`, al inicio del puente ligero). Cabe con el resto: el sistema usa 208 de 397 M10K. Se configuró con `readDuringWriteMode OLD_DATA` para que las palabras de 32 bits sean atómicas entre los dos puertos (con `DONT_CARE` se perdían tramas; ver `metricas.tex`) |
+| 2 | Volumen | Lo lee el **Nios** del ADC **LTC2308** (potenciómetro en ADC_IN0), lo suaviza y escribe el registro `GAIN` de `audio_dsp`. Lo publica en `VOLUME` |
+| 3 | Frecuencias del códec | El WM8731 con MCLK de 12,288 MHz solo genera 8, 32 y 48 kHz. No remuestrea el HPS: lo hace el **módulo de hardware `remuestreo_0`** (16 → 32 kHz y 44,1 → 48 kHz), con respaldo en software (SW7). Ver `docs/modulo-remuestreo.md` |
+| 4 | Reloj del Nios y presupuesto | 50 MHz: 1041 ciclos por trama a 48 kHz. Pasa-banda ~260 y eco ~145 ciclos por trama; el peor caso deja ~40 % de CPU libre |
+| 5 | Sondeo o interrupción | Sondeo cada 10 ms en el HPS. Alcanza: el buffer cubre 186 ms a 44,1 kHz |
+| 6 | Tamaño del buffer | 32 KiB (8192 tramas). 0 underruns en 83 min |
+| 7 | Pantalla | **VGA en modo texto 80×60** manejado por el Nios. Los metadatos los publica el HPS en el bloque `0x0100` de la RAM compartida (protocolo v2, sección 12) |
 
 ## 10. Verificación
 
@@ -325,16 +323,19 @@ que no queden símbolos externos, es decir, sin `__mulsi3` ni `__divsi3`.
 
 **Lo que esta simulación NO valida:** el orden de memoria real entre ARM y RISC-V (en x86 el
 orden es más fuerte), el puente HPS-FPGA, los tiempos con un códec de verdad, ni la ISR de
-botones. Todo eso requiere la placa.
+botones. Todo eso se validó después en la placa: 83 min con 0 underruns, avance automático en
+20 canciones y latencias de botones dentro de los requisitos (`docs/metricas/metricas.tex`).
+La única falla de la integración fue la atomicidad de la RAM compartida, resuelta con
+`OLD_DATA` (sección 9).
 
 ## 11. Criterios de aceptación de A-07
 
 - [x] Protocolo definido en `sw/common/shm_protocol.h` y documentado.
 - [x] Lado Nios (`shm_nios`) y lado HPS (`shm_hps`, `player`) implementados.
 - [x] Verificado en simulación en el PC.
-- [ ] Revisado y aprobado por el equipo (preguntas 1 y 2 en particular).
-- [ ] RAM compartida agregada al `.qsys` y al device tree.
-- [ ] Probado en la placa.
+- [x] Revisado y aprobado por el equipo (preguntas respondidas en la sección 9).
+- [x] RAM compartida agregada al `.qsys` (`shm_ram`) y accesible desde Linux por el puente ligero.
+- [x] Probado en la placa.
 
 ## 12. Metadatos para la pantalla (protocolo v2)
 
@@ -366,8 +367,9 @@ canción seleccionada (aunque esté detenido) o el estado. `shm_hps_init` borra 
 
 **Frecuencias.** El códec usa MCLK = 12,288 MHz en modo normal (8, 32 y 48 kHz exactos). El
 HPS sigue enviando la fs del archivo en `LOAD` (8000, 16000 o 44100; también se aceptan 32000
-y 48000) y el Nios remuestrea por interpolación lineal: 16 kHz → 32 kHz y 44,1 kHz → 48 kHz
-(`sw/niosv/src/remuestreo.c`). Los filtros, el FIR y el contador MM:SS trabajan a la fs del
+y 48000) y la FPGA remuestrea por interpolación lineal: 16 kHz → 32 kHz y 44,1 kHz → 48 kHz, con
+el módulo `remuestreo_0` (`docs/modulo-remuestreo.md`; SW7 vuelve a la versión en software,
+`sw/niosv/src/remuestreo.c`). Los filtros, el FIR y el contador MM:SS trabajan a la fs del
 archivo, antes del remuestreo.
 
 **Verificación (29-11).** `make -C sw/hps test`: 100 verificaciones, 0 fallos (antes 77). Las

@@ -1,6 +1,6 @@
-# --- Para integración de módulo "audio_dsp" ---
+# Para integración de módulo "audio_dsp" 
 
-Este es el módulo de HW personalizado del reproductor ya el completo:
+Este es el módulo de HW personalizado del reproductor, ya completo:
 periférico **Avalon-MM esclavo** con el filtro pasa-bajos FIR propio (`fir_pbajo`), bypass, ganancia de volumen (`ganancia`) y tiempo MM:SS con los displays de 7 segmentos (`time_7seg`).
 
 Estos son los archivos que tiene:
@@ -16,6 +16,35 @@ Estos son los archivos que tiene:
 > **Acá no se asignan los pines.** Solo son las salidas con nombre (`hex0`..`hex5`). Los pines se asignan en el `.qsf` del proyecto; así si se cambian, este archivo de `audio_dsp.v` no necesita cambiar.
 
 ---
+
+## Diagrama de bloques
+
+```mermaid
+flowchart LR
+    BUS["Avalon-MM esclavo<br/>avs_* (Nios V)"] --> REG["Decodificación y registros<br/>CTRL, STATUS, GAIN, FS, TRACK,<br/>FRAME_CNT, SAMPLE_IN/OUT"]
+    REG -- "SAMPLE_IN<br/>(FIR_EN = 1)" --> FIR["fir_pbajo<br/>32 taps, 1 MAC, 67 ciclos"]
+    REG -- "SAMPLE_IN<br/>(FIR_EN = 0, bypass)" --> MUX{{"FIR o bypass"}}
+    FIR --> MUX
+    REG -- "COEF[0..31]" --> FIR
+    MUX --> GAN["ganancia<br/>× GAIN (Q1.12), 2 DSP"]
+    GAN --> OUT["SAMPLE_OUT"]
+    OUT --> BUS
+    FIR -- "busy / done" --> WAIT["waitrequest<br/>(ocupado = busy OR done)"]
+    WAIT --> BUS
+    REG -- "tick_par, FS, TRACK,<br/>TIME_CLR, HEX_EN" --> T7["time_7seg<br/>MM:SS + pista"]
+    T7 -- "TIME" --> REG
+    T7 --> HEX["conduit hex<br/>HEX0-HEX5"]
+```
+
+Cada trama entra por `SAMPLE_IN`, pasa por el FIR o por el bypass, se escala con `GAIN` y queda
+en `SAMPLE_OUT`. Mientras el FIR calcula, `waitrequest` detiene la lectura de `SAMPLE_OUT`. Cada
+escritura de `SAMPLE_IN` con `TIME_EN = 1` es un `tick_par` para el contador de tiempo.
+
+Máquina de estados del FIR (State Machine Viewer de Quartus): `S_IDLE` espera `start`, `S_MAC`
+recorre los 32 taps (`k` = 0..31) de un canal y `S_RND` redondea y satura; se pasa dos veces
+por `S_MAC`/`S_RND`, primero L y después R.
+
+![Máquina de estados de fir_pbajo](../../../docs/img/fsm_fir_pbajo.png)
 
 ## 1. Interfaces del componente
 
@@ -51,8 +80,8 @@ Parámetros de `avalon_slave`:
 2. Agregar **audio_dsp** al sistema (*Add… → Finish*, no tiene parámetros).
 3. Conectar `clock` y `reset` a los mismos del Nios V.
 4. Conectar `avalon_slave` al **`data_manager`** del Nios V.
-5. Asignar una **dirección base alineada a 256 bytes** (por ejemplo `0x0001_0000`), *System → Assign Base Addresses* o a mano, no recuerdo si el profe había propuesto alguna en la especificación.
-6. En la columna *Export* del conduit **hex**, poner un nombre (por ejemplo, recomiendo `audio_dsp_hex` para mantenerlo coherente).
+5. Asignar una **dirección base alineada a 256 bytes**. En el sistema final es **`0x0003_0200`** (`tools/build_soc.tcl`; mapa completo en `docs/hardware.md`).
+6. En la columna *Export* del conduit **hex**, poner un nombre. En el sistema final es `audio_dsp_hex` (puertos `audio_dsp_hex_hex0..hex5` en `de1_soc_top.v`).
 7. Generar el sistema (*Generate HDL*). En `system.h` del BSP debe aparecer la base, p. ej. `AUDIO_DSP_0_BASE`.
 
 Así queda conectado en un sistema de prueba (solo reloj y reset, sin Nios). El único warning es que `avalon_slave` todavía no tiene maestro: este warning se quita al conectarlo al `data_manager` del Nios V.

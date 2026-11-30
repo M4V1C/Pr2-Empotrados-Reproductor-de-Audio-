@@ -1,4 +1,4 @@
-# Puesta en marcha del sistema completo (P2)
+# Puesta en marcha del sistema completo
 
 Cómo pasar del repositorio a una canción de la SD sonando, con sus datos en el monitor VGA, y
 qué revisar si algo falla. Cada bloque de comandos dice dónde se corre: **[PowerShell]**
@@ -41,28 +41,34 @@ cd hw\quartus; quartus_sh --flow compile de1_soc; cd ..\..
 * `system.h` debe tener `VGA_CHAR_0_AVALON_CHAR_BUFFER_SLAVE_BASE 0x50000` y
   `..._CONTROL_SLAVE_BASE 0x30300`. Si el BSP los nombra distinto, el programa usa esas mismas
   direcciones fijas (aviso `#warning` al compilar): no hay que cambiar nada.
-* Flow Summary esperado: ~2 PLL (audio y video), ~340 M10K con la ROM de prueba, 234 pines (205 + 29 del VGA).
+* Flow Summary esperado (entrega): 2 PLL (audio y video), 208 M10K, 5 DSP, 234 pines (205 + 29 del VGA).
+* Para arrancar sin JTAG, generar el `.rbf` comprimido que carga U-Boot (dentro de `hw\quartus`):
+  `quartus_cpf -c -o bitstream_compression=on output_files\de1_soc.sof output_files\soc_system.rbf`.
+  `build_de1soc.sh` lo copia a la imagen de la SD.
 * Si después solo cambia el software: `build-sw` + `quartus_cdb --update_mif de1_soc` +
   `quartus_asm de1_soc` dentro de `hw\quartus`.
 
-## C. Prueba sin Linux (ya se puede hacer)
+## C. Programa por JTAG y terminal del Nios (depuración)
 
 **[PowerShell]**
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\program.ps1
 powershell -ExecutionPolicy Bypass -File scripts\terminal.ps1
 ```
-Terminal: `audio_dsp ID = 0x41554431 (ok)`, `ROM de prueba: si`, `Fuente: ROM de prueba` y cada
-5 s `fs codec 8000 tramas/s | CPU audio N % | ...`.
+Terminal: `=== Reproductor de audio (Nios V) ===`, `audio_dsp ID = 0x41554431` y cada 5 s una
+línea `fs codec ... tramas/s | CPU audio N % | underruns ... | ...`. Los botones y cambios de
+filtro imprimen líneas `MED` con las latencias. Sin Linux, el VGA muestra "Esperando al HPS".
+
+Pruebas de los controles, con canciones cargadas desde la SD (sección D):
 
 | Prueba | Qué debe pasar |
 |---|---|
-| KEY2 | suena el fragmento; LEDR7 encendido; HEX muestra 01 y el tiempo avanza |
+| KEY2 | suena la canción; LEDR7 encendido; HEX5–HEX4 muestran el número de canción y el tiempo avanza |
 | SW1-SW0 = 01 | pasa-bajos FIR en hardware (1 kHz): suena apagado, sin agudos; LEDR1 |
 | SW1-SW0 = 10 / 11 | pasa-banda / eco (software); LEDR2 / LEDR3 |
 | Potenciómetro | volumen de silencio a 0 dB (multiplicador GAIN de audio_dsp) |
 | SW9-SW8 | nivel del códec: -30, -20, -10, 0 dB (empezar abajo con audífonos) |
-| Monitor VGA | pantalla como `docs/verifica/pantalla_ejemplo.txt`, fuente "Fragmento de prueba" |
+| Monitor VGA | pantalla como `docs/verifica/pantalla_ejemplo.txt`, con fuente HPS |
 
 Si el monitor no muestra nada, probar la pantalla sola con `sw\niosv\hw_tests\vga` (ver E).
 
@@ -89,10 +95,13 @@ Si el monitor no muestra nada, probar la pantalla sola con `sw\niosv\hw_tests\vg
 4. Poner la microSD en la placa, conectar el cable UART (mini-USB) y abrir la consola serie:
    **[PowerShell]** `powershell -ExecutionPolicy Bypass -File scripts\serial.ps1 -Puerto COMx`
    (115200 8N1; guarda el log en `build\logs`; F12 para salir; no seleccionar texto en la
-   ventana: eso congela la consola). Encender: U-Boot ejecuta `bridge enable` y arranca Linux, y luego
-   `reproductor: N canciones ...` y `esperando la FPGA (programar el .sof por JTAG)...`.
-5. **[PowerShell]** `program.ps1`. En la UART: `Nios listo (protocolo v2)`. En el VGA: canción
-   1/N con título, artista, álbum y duración. KEY2 reproduce; KEY0/KEY3 cambian de canción.
+   ventana: eso congela la consola). Encender: U-Boot carga `soc_system.rbf` y configura la
+   FPGA, ejecuta `bridge enable` y arranca Linux; luego `reproductor: N canciones ...` y
+   `Nios listo (protocolo v2)`. En el VGA: canción 1/N con título, artista, álbum y duración.
+   KEY2 reproduce; KEY0/KEY3 cambian de canción. Arranque medido: 5,77 s hasta la música.
+5. Solo si la SD no tiene `.rbf` (o para probar otro `.sof`): Linux muestra
+   `esperando la FPGA (programar el .sof por JTAG)...`; programar con **[PowerShell]**
+   `program.ps1`.
 
 ## E. Si algo falla
 
@@ -113,11 +122,13 @@ Si el monitor no muestra nada, probar la pantalla sola con `sw\niosv\hw_tests\vg
 | Pantalla "Esperando al HPS" con Linux arriba | el HPS no escribe en la RAM compartida | log `/var/log/reproductor.log`; `devmem 0xFF200000` (MAGIC `0x41505232`) |
 | Sin título/artista | el WAV no trae LIST/INFO | se usa el nombre `Artista - Titulo.wav` |
 
-## F. Pendientes conocidos
+## F. Pendientes resueltos para la entrega
 
-* Violación de hold de −0,066 ns en `CLOCK_50` (compilación de las fases 3b/4): identificar con
+* Hold de `CLOCK_50`: la violación de −0,066 ns de las fases 3b/4 se cerró con un
+  `set_min_delay` solo para el Fitter en `de1_soc.sdc`. En la compilación de entrega todos los
+  slacks son positivos (hold +0,023 ns, setup +7,49 ns). Para revisarlo:
   `quartus_sta -t ..\..\tools\report_hold.tcl` desde `hw\quartus`.
-* ~~`audio_rom` es temporal~~ (hecho en `fix/cierre-soc`: `INCLUIR_AUDIO_ROM 0`). Antes: para la entrega final poner `INCLUIR_AUDIO_ROM 0` en
-  `tools/build_soc.tcl` (el programa del Nios funciona igual sin ella: queda en "Esperando al
-  HPS" hasta que Linux arranque).
-* Configurar la FPGA desde U-Boot con un `.rbf` (T2.10) para no depender del JTAG.
+* `audio_rom` quitada del sistema final (`INCLUIR_AUDIO_ROM 0` en `tools/build_soc.tcl`).
+* La FPGA se configura desde U-Boot con el `.rbf` (T2.10): el sistema arranca sin JTAG.
+
+Detalle en `docs/metricas/metricas.tex`.
