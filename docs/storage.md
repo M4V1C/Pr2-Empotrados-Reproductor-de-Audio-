@@ -162,7 +162,7 @@ El script `S99storage-test` espera a `/dev/mmcblk0`, monta la SD en solo lectura
 Detalle en `docs/metricas/metricas.tex`. Sigue sin verificar: SD físicas de otros fabricantes o
 con FAT fragmentada.
 
-## 7. Integración (hecha)
+## 7. Integración
 
 1. Lectura por bloques de las muestras (`track_reader`) y envío al buffer circular de la RAM
    compartida (`sw/hps/player.c`, `shm_hps.c`).
